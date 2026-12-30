@@ -92,66 +92,105 @@ def show_help():
 
 
 def setup_api_key():
-    """Setup PR.Social API Key"""
+    """Setup PR.Social Worker API Key"""
     api_client = get_api_client()
     
-    console.print("\n[bold cyan]🔑 Setup PR.Social API Key[/bold cyan]")
-    console.print("[dim]Dapatkan API Key dari https://pr.social/api/keys[/dim]\n")
+    console.print("\n[bold cyan]🔑 Setup PR.Social Worker API Key[/bold cyan]")
+    console.print("[dim]Dapatkan API Key dari https://pr.social/worker → API Keys[/dim]")
+    console.print("[dim]Format: prsa_xxxxxxxxxxxxxxxxxxxx[/dim]\n")
     
     api_key = console.input("[cyan]Masukkan PR.Social API Key:[/cyan] ").strip()
     
     if not api_key:
-        console.print("[red][ERR] API Key tidak boleh kosong![/red]")
+        console.print("[red][ERR] API Key tidak boleh kosong![/red]\n")
+        return
+    
+    if not api_key.startswith('prsa_'):
+        console.print("[red][ERR] Invalid API key format. Harus dimulai dengan 'prsa_'[/red]\n")
+        log_action("API Setup", "error", "Invalid API key format")
         return
     
     if api_client.save_config(api_key):
         console.print("[green][OK] API Key berhasil disimpan![/green]")
-        log_action("API Setup", "success", f"API Key configured")
+        log_action("API Setup", "success", "API Key configured")
         
-        # Test koneksi
-        console.print("[dim]Menguji koneksi ke PR.Social...[/dim]")
-        result = api_client.get_account_info()
-        if result.get('success'):
-            console.print("[green][OK] Koneksi berhasil! API siap digunakan.[/green]\n")
+        # Test koneksi dengan health check
+        console.print("\n[dim]Menguji koneksi ke PR.Social...[/dim]")
+        health = api_client.health_check()
+        
+        if health.get('success'):
+            console.print("[green][OK] API Connected! Health check passed.[/green]")
             log_action("API Test", "success", "Connection successful")
+            
+            # Validasi API key dengan get services
+            console.print("[dim]Memvalidasi API key...[/dim]")
+            services_result = api_client.get_services()
+            
+            if services_result.get('success'):
+                services_count = len(services_result.get('data', {}).get('response', []))
+                console.print(f"[green][OK] API Key valid! {services_count} services tersedia.[/green]\n")
+                log_action("API Validation", "success", f"{services_count} services found")
+            else:
+                error = services_result.get('error', 'Unknown error')
+                console.print(f"[yellow][WARN] API Key tersimpan tapi validasi gagal: {error}[/yellow]")
+                console.print("[dim]Cek apakah API key Anda memiliki permission yang benar.[/dim]\n")
+                log_action("API Validation", "warning", error)
         else:
-            console.print("[yellow][WARN] API Key valid tapi ada error: {}\n[/yellow]".format(result.get('error', 'Unknown error')))
-            log_action("API Test", "warning", str(result.get('error')))
+            console.print(f"[yellow][WARN] API Key tersimpan tapi koneksi gagal: {health.get('error')}[/yellow]")
+            console.print("[dim]Pastikan Anda terhubung ke internet.[/dim]\n")
+            log_action("API Test", "warning", str(health.get('error')))
     else:
-        console.print("[red][ERR] Gagal menyimpan API Key[/red]")
+        console.print("[red][ERR] Gagal menyimpan API Key[/red]\n")
         log_action("API Setup", "error", "Failed to save API Key")
 
 
 def show_info():
-    """Tampilkan info akun dari PR.Social API"""
+    """Tampilkan info bot operator dari PR.Social API"""
     api_client = get_api_client()
     
-    console.print("\n[bold]📊 Informasi Akun:[/bold]")
+    console.print("\n[bold]📊 Informasi Bot Operator:[/bold]")
     
     if not api_client.is_authenticated():
         console.print("[yellow][WARN] API Key belum disetup. Gunakan 'setup-api' terlebih dahulu.[/yellow]\n")
         return
     
     console.print("[dim]Mengambil data dari PR.Social...[/dim]")
-    result = api_client.get_account_info()
     
-    if result.get('success') and result.get('data'):
-        data = result['data']
-        console.print(f"Username: [cyan]{data.get('username', 'N/A')}[/cyan]")
-        console.print(f"Email: [cyan]{data.get('email', 'N/A')}[/cyan]")
-        console.print(f"Bergabung: [dim]{data.get('joined_date', 'N/A')}[/dim]")
-        console.print(f"Total Points: [bold green]{data.get('total_points', 0)}[/bold green]\n")
-        log_action("Account Info", "success", f"Fetched account info for {data.get('username')}")
+    # Test koneksi terlebih dahulu
+    health = api_client.health_check()
+    if not health.get('success'):
+        console.print(f"[red][ERR] Tidak bisa terhubung ke API: {health.get('error')}[/red]\n")
+        log_action("API Health", "error", "Connection failed")
+        return
+    
+    console.print("[green][OK] API Connected[/green]")
+    
+    # Get statistics
+    stats_result = api_client.get_statistics()
+    
+    if stats_result.get('success'):
+        stats = stats_result.get('data', {})
+        
+        console.print("\n[bold]Available Orders per Platform:[/bold]")
+        total = stats.get('total_available', 0)
+        console.print(f"Instagram:  [cyan]{stats.get('instagram', {}).get('available', 0)}[/cyan] orders ({stats.get('instagram', {}).get('services', 0)} services)")
+        console.print(f"TikTok:     [cyan]{stats.get('tiktok', {}).get('available', 0)}[/cyan] orders ({stats.get('tiktok', {}).get('services', 0)} services)")
+        console.print(f"YouTube:    [cyan]{stats.get('youtube', {}).get('available', 0)}[/cyan] orders ({stats.get('youtube', {}).get('services', 0)} services)")
+        console.print(f"Twitter:    [cyan]{stats.get('twitter', {}).get('available', 0)}[/cyan] orders ({stats.get('twitter', {}).get('services', 0)} services)")
+        console.print(f"Telegram:   [cyan]{stats.get('telegram', {}).get('available', 0)}[/cyan] orders ({stats.get('telegram', {}).get('services', 0)} services)")
+        console.print(f"\n[bold green]Total Available Orders: {total}[/bold green]\n")
+        
+        log_action("Bot Info", "success", f"Bot operator stats fetched: {total} total orders")
     else:
-        console.print(f"[red][ERR] Gagal mengambil data: {result.get('error', 'Unknown error')}[/red]\n")
-        log_action("Account Info", "error", str(result.get('error')))
+        console.print(f"[red][ERR] Gagal mengambil data: {stats_result.get('error', 'Unknown error')}[/red]\n")
+        log_action("Bot Info", "error", str(stats_result.get('error')))
 
 
 def show_tasks():
-    """Tampilkan ringkasan tugas dari PR.Social API"""
+    """Tampilkan services/orders yang tersedia dari PR.Social API"""
     api_client = get_api_client()
     
-    console.print("\n[bold cyan]📋 Ringkasan Tugas[/bold cyan]\n")
+    console.print("\n[bold cyan]📋 Available Services & Orders[/bold cyan]\n")
     
     if not api_client.is_authenticated():
         console.print("[yellow][WARN] API Key belum disetup. Gunakan 'setup-api' terlebih dahulu.[/yellow]")
@@ -162,75 +201,120 @@ def show_tasks():
         tt_tasks = get_tiktok_tasks()
         gh_tasks = get_github_tasks()
         tw_tasks = get_twitter_tasks()
+        
+        table = Table(show_header=True, header_style="bold magenta")
+        table.add_column("Platform", style="cyan", width=15)
+        table.add_column("Pending", justify="center", style="yellow")
+        table.add_column("Completed", justify="center", style="green")
+        table.add_column("Failed", justify="center", style="red")
+        
+        table.add_row("Instagram", str(ig_tasks.get('pending', 0)), str(ig_tasks.get('completed', 0)), str(ig_tasks.get('failed', 0)))
+        table.add_row("TikTok", str(tt_tasks.get('pending', 0)), str(tt_tasks.get('completed', 0)), str(tt_tasks.get('failed', 0)))
+        table.add_row("GitHub", str(gh_tasks.get('pending', 0)), str(gh_tasks.get('completed', 0)), str(gh_tasks.get('failed', 0)))
+        table.add_row("Twitter/X", str(tw_tasks.get('pending', 0)), str(tw_tasks.get('completed', 0)), str(tw_tasks.get('failed', 0)))
+        
+        console.print(table)
+        console.print()
+        return
+    
+    console.print("[dim]Mengambil services dari PR.Social...[/dim]\n")
+    
+    # Fetch real data dari API
+    services_result = api_client.get_services()
+    
+    if services_result.get('success'):
+        services = services_result.get('data', {}).get('response', [])
+        
+        if not services:
+            console.print("[yellow][WARN] Tidak ada services tersedia saat ini.[/yellow]\n")
+            log_action("Services", "info", "No services available")
+            return
+        
+        # Group services by platform
+        by_platform = {}
+        for service in services:
+            platform = service.get('platform', 'unknown')
+            if platform not in by_platform:
+                by_platform[platform] = []
+            by_platform[platform].append(service)
+        
+        # Display by platform
+        for platform in sorted(by_platform.keys()):
+            platform_services = by_platform[platform]
+            total_available = sum(s.get('available', 0) for s in platform_services)
+            
+            console.print(f"[bold cyan]{platform.upper()}[/bold cyan] - {total_available} orders available ({len(platform_services)} services)")
+            
+            table = Table(show_header=True, header_style="bold cyan", title=f"{platform}", title_style="bold cyan")
+            table.add_column("Service ID", style="yellow", width=10)
+            table.add_column("Name", style="white", width=25)
+            table.add_column("Action", style="cyan", width=12)
+            table.add_column("Available", justify="center", style="green", width=10)
+            table.add_column("Reward", style="bold green", width=10)
+            
+            for svc in platform_services:
+                table.add_row(
+                    str(svc.get('id', '-')),
+                    svc.get('name', 'N/A')[:25],
+                    svc.get('action', 'N/A'),
+                    str(svc.get('available', 0)),
+                    f"${svc.get('reward', 0):.4f}"
+                )
+            
+            console.print(table)
+            console.print()
+        
+        log_action("Services", "success", f"Fetched {len(services)} services")
     else:
-        console.print("[dim]Mengambil data dari PR.Social...[/dim]\n")
-        
-        # Fetch real data dari API
-        ig_result = api_client.get_tasks('instagram')
-        tt_result = api_client.get_tasks('tiktok')
-        gh_result = api_client.get_tasks('github')
-        tw_result = api_client.get_tasks('twitter')
-        
-        ig_tasks = ig_result.get('data', {}) if ig_result.get('success') else get_instagram_tasks()
-        tt_tasks = tt_result.get('data', {}) if tt_result.get('success') else get_tiktok_tasks()
-        gh_tasks = gh_result.get('data', {}) if gh_result.get('success') else get_github_tasks()
-        tw_tasks = tw_result.get('data', {}) if tw_result.get('success') else get_twitter_tasks()
-    
-    table = Table(show_header=True, header_style="bold magenta")
-    table.add_column("Platform", style="cyan", width=15)
-    table.add_column("Pending", justify="center", style="yellow")
-    table.add_column("Completed", justify="center", style="green")
-    table.add_column("Failed", justify="center", style="red")
-    
-    table.add_row("Instagram", str(ig_tasks.get('pending', 0)), str(ig_tasks.get('completed', 0)), str(ig_tasks.get('failed', 0)))
-    table.add_row("TikTok", str(tt_tasks.get('pending', 0)), str(tt_tasks.get('completed', 0)), str(tt_tasks.get('failed', 0)))
-    table.add_row("GitHub", str(gh_tasks.get('pending', 0)), str(gh_tasks.get('completed', 0)), str(gh_tasks.get('failed', 0)))
-    table.add_row("Twitter/X", str(tw_tasks.get('pending', 0)), str(tw_tasks.get('completed', 0)), str(tw_tasks.get('failed', 0)))
-    
-    console.print(table)
-    console.print()
+        console.print(f"[red][ERR] Gagal mengambil services: {services_result.get('error', 'Unknown error')}[/red]\n")
+        log_action("Services", "error", str(services_result.get('error')))
 
 
 def show_wallet():
-    """Tampilkan status wallet dari PR.Social API"""
+    """Tampilkan wallet info dan earnings dari PR.Social"""
     api_client = get_api_client()
     
-    console.print("\n[bold]💰 Wallet Status:[/bold]")
+    console.print("\n[bold]💰 Wallet & Earnings:[/bold]")
     
     if not api_client.is_authenticated():
         console.print("[yellow][WARN] API Key belum disetup. Gunakan 'setup-api' terlebih dahulu.[/yellow]")
-        console.print("Saldo: [bold green]0.00 IDR[/bold green] / [bold cyan]0 PR.Social Points[/bold cyan]")
-        console.print("[dim]Riwayat pencairan: Belum ada transaksi.[/dim]\n")
+        console.print("Saldo: [bold green]0.00 USD[/bold green]")
+        console.print("[dim]Earnings: Belum ada transaksi.[/dim]\n")
         return
     
-    console.print("[dim]Mengambil data dari PR.Social...[/dim]")
-    result = api_client.get_wallet_info()
+    console.print("[dim]Mengambil info dari PR.Social...[/dim]")
     
-    if result.get('success') and result.get('data'):
-        data = result['data']
-        balance = data.get('balance', 0.00)
-        currency = data.get('currency', 'IDR')
-        points = data.get('points', 0)
-        pending = data.get('pending_withdrawal', 0.00)
+    # PR.Social Worker API tidak punya endpoint balance/wallet langsung
+    # Wallet info hanya tersedia di dashboard website
+    console.print("\n[bold]Wallet Balance:[/bold]")
+    console.print("[yellow][INFO] Wallet balance hanya bisa dilihat di:[/yellow]")
+    console.print("  → https://pr.social/worker (Developer Area)")
+    console.print("  → Dashboard → Balance\n")
+    
+    console.print("[bold]Earnings Information:[/bold]")
+    console.print("[dim]Earnings dikredit INSTANTLY setiap kali report completion diterima.[/dim]")
+    console.print("[dim]Withdraw langsung dari website PR.Social.\n[/dim]")
+    
+    # Get statistics untuk show available earning opportunities
+    stats_result = api_client.get_statistics()
+    
+    if stats_result.get('success'):
+        stats = stats_result.get('data', {})
+        total = stats.get('total_available', 0)
         
-        console.print(f"Saldo: [bold green]{balance:,.2f} {currency}[/bold green] / [bold cyan]{points} Points[/bold cyan]")
-        if pending > 0:
-            console.print(f"Pending Withdrawal: [yellow]{pending:,.2f} {currency}[/yellow]")
-        
-        # Fetch history
-        history_result = api_client.get_wallet_history(5)
-        if history_result.get('success') and history_result.get('data', {}).get('transactions'):
-            console.print("\n[bold]Riwayat Transaksi (5 terakhir):[/bold]")
-            for tx in history_result['data']['transactions']:
-                console.print(f"  [{tx.get('timestamp', 'N/A')}] {tx.get('type', 'N/A')}: {tx.get('amount', 0)} - {tx.get('description', 'N/A')}")
+        if total > 0:
+            # Calculate potential earnings (average 0.001 per task)
+            estimated = total * 0.001
+            console.print("[bold]Available Earning Opportunities:[/bold]")
+            console.print(f"Total Orders Available: [bold green]{total}[/bold green]")
+            console.print(f"Est. Potential Earnings: [bold cyan]~${estimated:.2f}[/bold cyan] (at avg $0.001/task)")
+            console.print(f"  (Note: Actual reward varies per service)\n")
         else:
-            console.print("[dim]Riwayat: Belum ada transaksi.[/dim]")
-        
-        console.print()
-        log_action("Wallet Info", "success", f"Fetched wallet info: {balance} {currency}")
+            console.print("[yellow][WARN] Tidak ada orders tersedia saat ini untuk earn.[/yellow]\n")
     else:
-        console.print(f"[red][ERR] Gagal mengambil data: {result.get('error', 'Unknown error')}[/red]\n")
-        log_action("Wallet Info", "error", str(result.get('error')))
+        console.print(f"[red][ERR] Gagal mengambil data: {stats_result.get('error', 'Unknown error')}[/red]\n")
+    
+    log_action("Wallet", "info", "Wallet info displayed")
 
 
 def show_license_status():

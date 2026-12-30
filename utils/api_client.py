@@ -1,245 +1,393 @@
 """
-PR.Social API Client
-Koneksi ke PR.Social API untuk fetch real data
+PR.Social Worker API Client
+Koneksi ke PR.Social Worker API untuk bot operator
+Documentation: https://api.pr.social/docs/worker
 """
 import os
 import json
 import requests
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 from utils.logger import log_action
 
-# PR.Social API Base URL
-API_BASE_URL = "https://api.pr.social/v1"  # Ganti dengan URL real dari PR.Social
+# PR.Social Worker API Base URL
+API_BASE_URL = "https://api.pr.social/api/v1"
 
 # Config file untuk menyimpan API credentials
 CONFIG_FILE = "config.json"
 
 
 class PRSocialAPI:
-    """Client untuk PR.Social API"""
+    """Client untuk PR.Social Worker API"""
     
     def __init__(self):
         self.base_url = API_BASE_URL
-        self.api_key = None
+        self.api_token = None
         self.session = requests.Session()
         self.load_config()
     
     def load_config(self):
-        """Load API credentials dari config.json"""
+        """Load API token dari config.json"""
         if os.path.exists(CONFIG_FILE):
             try:
                 with open(CONFIG_FILE, 'r') as f:
                     config = json.load(f)
-                    self.api_key = config.get('pr_social_api_key')
-                    if self.api_key:
-                        self.session.headers.update({
-                            'Authorization': f'Bearer {self.api_key}',
-                            'Content-Type': 'application/json'
-                        })
+                    self.api_token = config.get('pr_social_api_token')
             except Exception as e:
                 log_action("API Config", "error", f"Failed to load config: {e}")
     
-    def save_config(self, api_key: str):
-        """Simpan API key ke config.json"""
+    def save_config(self, api_token: str):
+        """Simpan API token ke config.json"""
         try:
             config = {}
             if os.path.exists(CONFIG_FILE):
                 with open(CONFIG_FILE, 'r') as f:
                     config = json.load(f)
             
-            config['pr_social_api_key'] = api_key
+            config['pr_social_api_token'] = api_token
             
             with open(CONFIG_FILE, 'w') as f:
                 json.dump(config, f, indent=4)
             
-            self.api_key = api_key
-            self.session.headers.update({
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json'
-            })
+            self.api_token = api_token
             return True
         except Exception as e:
             log_action("API Config", "error", f"Failed to save config: {e}")
             return False
     
     def is_authenticated(self) -> bool:
-        """Check apakah API key sudah diset"""
-        return self.api_key is not None
+        """Check apakah API token sudah diset"""
+        return self.api_token is not None and self.api_token.startswith('prsa_')
     
-    def _request(self, method: str, endpoint: str, data: Optional[Dict] = None) -> Dict:
-        """Generic HTTP request handler"""
+    def _request(self, method: str, endpoint: str, params: Optional[Dict] = None, data: Optional[Dict] = None) -> Dict:
+        """
+        Generic HTTP request handler
+        PR.Social API menggunakan api_token sebagai query parameter
+        """
         try:
+            # Add api_token to query params
+            if params is None:
+                params = {}
+            params['api_token'] = self.api_token
+            
             url = f"{self.base_url}/{endpoint}"
             
             if method.upper() == 'GET':
-                response = self.session.get(url)
+                response = self.session.get(url, params=params)
             elif method.upper() == 'POST':
-                response = self.session.post(url, json=data)
+                response = self.session.post(url, params=params, json=data)
             else:
                 raise ValueError(f"Unsupported HTTP method: {method}")
             
-            response.raise_for_status()
-            return response.json()
+            # PR.Social returns errors with HTTP 200 as {"error": "..."}
+            result = response.json()
+            
+            # Check for business errors
+            if 'error' in result:
+                log_action("API Request", "error", f"{method} {endpoint}: {result['error']}")
+                return {"success": False, "error": result['error'], "retry_after": result.get('retry_after')}
+            
+            return {"success": True, "data": result}
         
         except requests.exceptions.RequestException as e:
             log_action("API Request", "error", f"{method} {endpoint}: {e}")
             return {"error": str(e), "success": False}
+        except json.JSONDecodeError as e:
+            log_action("API Request", "error", f"{method} {endpoint}: Invalid JSON response")
+            return {"error": "Invalid JSON response", "success": False}
     
-    # ===== Account Info =====
-    def get_account_info(self) -> Dict:
+    # ===== Health Check =====
+    def health_check(self) -> Dict:
         """
-        Ambil informasi akun PR.Social
+        Check API health (no auth required)
+        GET /health
+        """
+        try:
+            url = f"{self.base_url}/health"
+            response = self.session.get(url, timeout=5)
+            return {"success": True, "status": "ok", "data": response.json()}
+        except Exception as e:
+            return {"success": False, "error": str(e)}
+    
+    # ===== Services =====
+    def get_services(self) -> Dict:
+        """
+        Ambil daftar services yang tersedia
+        GET /services
         
-        Expected API endpoint: GET /account/info
-        Response example:
+        Response:
         {
-            "success": true,
-            "data": {
-                "username": "user123",
-                "email": "user@example.com",
-                "joined_date": "2026-01-01",
-                "total_points": 1500
-            }
+            "response": [
+                {
+                    "id": 7,
+                    "name": "Instagram Likes",
+                    "category": "instagram_like",
+                    "platform": "instagram",
+                    "action": "like",
+                    "reward": 0.001,
+                    "available": 1250,
+                    "delay": 15
+                }
+            ]
         }
         """
-        return self._request('GET', 'account/info')
+        return self._request('GET', 'services')
     
-    # ===== Tasks Management =====
-    def get_tasks(self, platform: Optional[str] = None) -> Dict:
+    # ===== Get Orders (Batch Mode - Recommended) =====
+    def get_orders(self, service_id: int, accounts: List[str], limit: int = 200) -> Dict:
         """
-        Ambil daftar tugas dari PR.Social
+        Ambil batch orders untuk multiple accounts (up to 200)
+        POST /getOrders
         
         Args:
-            platform: Filter berdasarkan platform (instagram, tiktok, github, twitter)
+            service_id: ID service dari /services
+            accounts: List of account identities (usernames)
+            limit: Max orders to fetch (default 200, max 200)
         
-        Expected API endpoint: GET /tasks?platform=instagram
-        Response example:
+        Request body:
         {
-            "success": true,
-            "data": {
-                "pending": 5,
-                "completed": 12,
-                "failed": 1,
-                "tasks": [
-                    {
-                        "id": "task_123",
-                        "platform": "instagram",
-                        "type": "follow",
-                        "target": "@username",
-                        "reward": 10,
-                        "status": "pending"
-                    }
-                ]
-            }
+            "service_id": 7,
+            "accounts": ["user_one", "user_two"],
+            "limit": 50
+        }
+        
+        Response:
+        {
+            "ok": true,
+            "orders": [
+                {
+                    "id": 217931,
+                    "account": "user_one",
+                    "action": "like",
+                    "target": "https://instagram.com/p/ABC123/",
+                    "reward": 0.001
+                }
+            ],
+            "skipped": ["user_two"]
         }
         """
-        endpoint = 'tasks'
-        if platform:
-            endpoint += f'?platform={platform}'
-        return self._request('GET', endpoint)
+        data = {
+            "service_id": service_id,
+            "accounts": accounts[:limit],  # Limit to 200
+            "limit": min(limit, 200)
+        }
+        return self._request('POST', 'getOrders', data=data)
     
-    def submit_task(self, task_id: str, proof: Optional[Dict] = None) -> Dict:
+    # ===== Get Single Order =====
+    def get_order(self, service_id: int, account_identity: str) -> Dict:
         """
-        Submit task completion ke PR.Social
+        Ambil 1 order untuk 1 account (classic single mode)
+        GET /getOrder
         
         Args:
-            task_id: ID task yang selesai dikerjakan
-            proof: Optional bukti completion (screenshot URL, dll)
+            service_id: ID service dari /services
+            account_identity: Account username
         
-        Expected API endpoint: POST /tasks/submit
+        Response:
+        {
+            "response": {
+                "id": 217931,
+                "action": "like",
+                "target": "https://instagram.com/p/ABC123/",
+                "reward": 0.001,
+                "platform": "instagram"
+            }
+        }
+        or {"error": "empty", "retry_after": 60}
+        """
+        params = {
+            "service_id": service_id,
+            "account_identity": account_identity
+        }
+        return self._request('GET', 'getOrder', params=params)
+    
+    # ===== Report Completions (Batch) =====
+    def report_completions(self, reports: List[Dict]) -> Dict:
+        """
+        Submit batch completion reports (up to 500)
+        POST /report
+        
+        Args:
+            reports: List of completion reports, each:
+                {
+                    "order_id": 217931,
+                    "account": "user_one"
+                }
+        
+        Response:
+        {
+            "ok": true,
+            "settled": [
+                {
+                    "order_id": 217931,
+                    "account": "user_one",
+                    "reward": 0.001,
+                    "status": "paid"
+                }
+            ]
+        }
+        """
+        data = {"reports": reports[:500]}  # Max 500
+        return self._request('POST', 'report', data=data)
+    
+    # ===== Check Single Order =====
+    def check_order(self, order_id: int, account_identity: str) -> Dict:
+        """
+        Confirm single order completion
+        GET /check
+        
+        Args:
+            order_id: Order ID from /getOrder
+            account_identity: Account that completed the order
+        
+        Response:
+        {"ok": true, "reward": 0.001}
+        or {"ok": true, "status": "on_check"} for Instagram likes/follows
+        """
+        params = {
+            "order_id": order_id,
+            "account_identity": account_identity
+        }
+        return self._request('GET', 'check', params=params)
+    
+    # ===== Ignore Order =====
+    def ignore_order(self, order_id: int, account_identity: str) -> Dict:
+        """
+        Release order without completing (account cannot take this order for ~24h)
+        GET /ignore
+        """
+        params = {
+            "order_id": order_id,
+            "account_identity": account_identity
+        }
+        return self._request('GET', 'ignore', params=params)
+    
+    # ===== Cancel Order =====
+    def cancel_order(self, order_id: int, account_identity: str) -> Dict:
+        """
+        Cancel order due to broken/dead link
+        GET /cancel
+        """
+        params = {
+            "order_id": order_id,
+            "account_identity": account_identity
+        }
+        return self._request('GET', 'cancel', params=params)
+    
+    # ===== Account Management =====
+    def add_accounts(self, platform: str, usernames: List[str]) -> Dict:
+        """
+        Link account fleet to your API key
+        POST /accounts/add
+        
+        Args:
+            platform: instagram, tiktok, telegram, youtube, twitter, etc
+            usernames: List of usernames (max 1000)
+        
         Request body:
         {
-            "task_id": "task_123",
-            "proof": {
-                "screenshot_url": "https://...",
-                "timestamp": "2026-12-30T12:00:00Z"
+            "platform": "instagram",
+            "usernames": ["user_one", "user_two"]
+        }
+        
+        Response:
+        {
+            "ok": true,
+            "added": ["user_one"],
+            "already_yours": ["user_two"],
+            "check_queued": 1
+        }
+        """
+        data = {
+            "platform": platform,
+            "usernames": usernames[:1000]  # Max 1000
+        }
+        return self._request('POST', 'accounts/add', data=data)
+    
+    def get_account_limits(self, platform: str, usernames: List[str]) -> Dict:
+        """
+        Check account pace limits and availability
+        POST /accounts/limits
+        
+        Response:
+        {
+            "response": {
+                "user_one": {
+                    "ready_at": null,
+                    "hour_left": 25,
+                    "day_left": 180
+                }
             }
         }
         """
-        data = {"task_id": task_id}
-        if proof:
-            data["proof"] = proof
-        return self._request('POST', 'tasks/submit', data)
+        data = {
+            "platform": platform,
+            "usernames": usernames[:1000]
+        }
+        return self._request('POST', 'accounts/limits', data=data)
     
-    # ===== Wallet Management =====
-    def get_wallet_info(self) -> Dict:
+    def unlink_accounts(self, platform: str, usernames: List[str]) -> Dict:
         """
-        Ambil informasi wallet/balance
+        Unlink accounts from your API key
+        POST /accounts/unlink
+        """
+        data = {
+            "platform": platform,
+            "usernames": usernames[:1000]
+        }
+        return self._request('POST', 'accounts/unlink', data=data)
+    
+    # ===== Instagram Confirmation =====
+    def instagram_confirm_status(self, usernames: List[str]) -> Dict:
+        """
+        Check Instagram account confirmation status
+        GET /accounts/confirm
         
-        Expected API endpoint: GET /wallet/balance
-        Response example:
+        Response:
         {
-            "success": true,
-            "data": {
-                "balance": 1500.00,
-                "currency": "IDR",
-                "points": 350,
-                "pending_withdrawal": 0.00
+            "response": {
+                "user_one": {
+                    "state": "confirmed",
+                    "confirmed_at": "2026-01-01 12:00:00"
+                }
             }
         }
         """
-        return self._request('GET', 'wallet/balance')
+        params = {"usernames": ",".join(usernames[:100])}
+        return self._request('GET', 'accounts/confirm', params=params)
     
-    def get_wallet_history(self, limit: int = 10) -> Dict:
+    # ===== Helper: Get Statistics =====
+    def get_statistics(self) -> Dict:
         """
-        Ambil riwayat transaksi wallet
+        Get worker statistics by aggregating services data
+        Returns summary of available orders per platform
+        """
+        services_result = self.get_services()
         
-        Expected API endpoint: GET /wallet/history?limit=10
-        Response example:
-        {
-            "success": true,
-            "data": {
-                "transactions": [
-                    {
-                        "id": "tx_123",
-                        "type": "reward",
-                        "amount": 50.00,
-                        "description": "Instagram Follow Task",
-                        "timestamp": "2026-12-30T10:00:00Z"
-                    }
-                ]
-            }
-        }
-        """
-        return self._request('GET', f'wallet/history?limit={limit}')
-    
-    # ===== Platform Specific Actions =====
-    def execute_instagram_action(self, action: str, target: str) -> Dict:
-        """
-        Eksekusi aksi Instagram melalui PR.Social
+        if not services_result.get('success'):
+            return {"success": False, "error": services_result.get('error')}
         
-        Expected API endpoint: POST /actions/instagram
-        Request body:
-        {
-            "action": "follow",
-            "target": "@username"
+        services = services_result.get('data', {}).get('response', [])
+        
+        stats = {
+            "instagram": {"available": 0, "services": 0},
+            "tiktok": {"available": 0, "services": 0},
+            "youtube": {"available": 0, "services": 0},
+            "twitter": {"available": 0, "services": 0},
+            "telegram": {"available": 0, "services": 0},
+            "total_available": 0
         }
-        """
-        return self._request('POST', 'actions/instagram', {
-            "action": action,
-            "target": target
-        })
-    
-    def execute_tiktok_action(self, action: str, target: str) -> Dict:
-        """Eksekusi aksi TikTok melalui PR.Social"""
-        return self._request('POST', 'actions/tiktok', {
-            "action": action,
-            "target": target
-        })
-    
-    def execute_github_action(self, action: str, target: str) -> Dict:
-        """Eksekusi aksi GitHub melalui PR.Social"""
-        return self._request('POST', 'actions/github', {
-            "action": action,
-            "target": target
-        })
-    
-    def execute_twitter_action(self, action: str, target: str) -> Dict:
-        """Eksekusi aksi Twitter melalui PR.Social"""
-        return self._request('POST', 'actions/twitter', {
-            "action": action,
-            "target": target
-        })
+        
+        for service in services:
+            platform = service.get('platform', 'unknown')
+            available = service.get('available', 0)
+            
+            if platform in stats:
+                stats[platform]['available'] += available
+                stats[platform]['services'] += 1
+            
+            stats['total_available'] += available
+        
+        return {"success": True, "data": stats}
 
 
 # Global instance
