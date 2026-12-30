@@ -3,7 +3,6 @@
 **Versi Windows & Linux** — Multi-platform CLI toolkit untuk manajemen tugas sosial media berbasis Python.
 
 [![Python](https://img.shields.io/badge/Python-3.13%2B-blue.svg)](https://www.python.org/)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 ## 🚀 Fitur
 
@@ -18,13 +17,16 @@
 ## 📦 Instalasi
 
 ### 1. Clone Repository
+
 ```bash
 git clone https://github.com/Yunrizal145/task_bot_sm.git
 cd task_bot_sm
 ```
 
 ### 2. Setup Virtual Environment
+
 **Windows (Git Bash / PowerShell):**
+
 ```bash
 python -m venv venv
 source venv/Scripts/activate  # Git Bash
@@ -33,12 +35,14 @@ source venv/Scripts/activate  # Git Bash
 ```
 
 **Linux / macOS:**
+
 ```bash
 python3 -m venv venv
 source venv/bin/activate
 ```
 
 ### 3. Install Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
@@ -46,28 +50,32 @@ pip install -r requirements.txt
 ## 🎮 Cara Menggunakan
 
 ### Jalankan Bot
+
 ```bash
 python main.py
 ```
 
 ### License Activation
+
 Saat pertama kali dijalankan, masukkan license key:
+
 - **Demo Mode**: Ketik `demo`
 - **Licensed**: Masukkan key format `PRSOCIAL-XXXXX`
 
 ### Perintah CLI
-| Perintah | Fungsi |
-|----------|--------|
-| `help` | Menampilkan daftar perintah |
-| `info` | Informasi akun aktif |
-| `tugas` | Ringkasan dan manajemen tugas |
-| `wallet` | Status saldo dan wallet |
-| `license` | Lihat status lisensi perangkat |
-| `ig [action]` | Jalankan modul Instagram |
-| `tiktok [action]` | Jalankan modul TikTok |
-| `github [action]` | Jalankan modul GitHub |
-| `twitter [action]` | Jalankan modul Twitter/X |
-| `exit` | Keluar dari aplikasi |
+
+| Perintah           | Fungsi                         |
+| ------------------ | ------------------------------ |
+| `help`             | Menampilkan daftar perintah    |
+| `info`             | Informasi akun aktif           |
+| `tugas`            | Ringkasan dan manajemen tugas  |
+| `wallet`           | Status saldo dan wallet        |
+| `license`          | Lihat status lisensi perangkat |
+| `ig [action]`      | Jalankan modul Instagram       |
+| `tiktok [action]`  | Jalankan modul TikTok          |
+| `github [action]`  | Jalankan modul GitHub          |
+| `twitter [action]` | Jalankan modul Twitter/X       |
+| `exit`             | Keluar dari aplikasi           |
 
 ## 🛠️ Struktur Project
 
@@ -101,7 +109,7 @@ task_bot_sm/
 
 ## 📄 License
 
-MIT License - Copyright © 2026 Hammad Yunrizal Aushaf
+HY License - Copyright © 2026 Hammad Yunrizal Aushaf
 
 ## 🤝 Contributing
 
