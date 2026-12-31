@@ -110,6 +110,23 @@ class PRSocialTaskBot:
                         f"http://localhost:{self.browser_port}"
                     )
                     self.logger.info("[OK] Connected to existing Chrome!")
+                    
+                    # Get existing pages
+                    pages = self.browser.contexts[0].pages if self.browser.contexts else []
+                    
+                    if pages:
+                        # Reuse existing page (first one)
+                        self.page = pages[0]
+                        self.context = self.browser.contexts[0]
+                        self.logger.info(f"[OK] Reusing existing page (total pages: {len(pages)})")
+                    else:
+                        # Create new page if no pages exist
+                        self.context = await self.browser.new_context(
+                            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0"
+                        )
+                        self.page = await self.context.new_page()
+                        self.logger.info("[OK] Created new page")
+                    
                 except Exception as e:
                     self.logger.error(f"Failed to connect to Chrome: {e}")
                     self.logger.info("Make sure Chrome is running with:")
@@ -121,18 +138,49 @@ class PRSocialTaskBot:
                     headless=False,
                     args=["--disable-blink-features=AutomationControlled"]
                 )
+                
+                self.context = await self.browser.new_context(
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0"
+                )
+                self.page = await self.context.new_page()
                 self.logger.info("[OK] Chromium launched!")
-            
-            # Create context and page
-            self.context = await self.browser.new_context(
-                user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0"
-            )
-            self.page = await self.context.new_page()
             
             return True
             
         except Exception as e:
             self.logger.error(f"Failed to setup browser: {e}")
+            return False
+    
+    async def check_already_logged_in(self) -> bool:
+        """Check if already logged in to PR.Social dashboard"""
+        try:
+            self.logger.info("\nChecking if already logged in to PR.Social...")
+            
+            # Get current URL
+            current_url = self.page.url
+            self.logger.info(f"Current URL: {current_url}")
+            
+            # Check if on dashboard
+            if "dashboard" in current_url or "tasks" in current_url or "account" in current_url:
+                self.logger.info("[OK] Already on PR.Social dashboard!")
+                return True
+            
+            # Navigate to PR.Social dashboard
+            self.logger.info("Navigating to PR.Social dashboard...")
+            await self.page.goto("https://pr.social/dashboard", wait_until="domcontentloaded", timeout=30000)
+            await asyncio.sleep(2)
+            
+            # Check if still on login page
+            current_url = self.page.url
+            if "login" in current_url:
+                self.logger.info("[NOTE] On login page - need to login")
+                return False
+            else:
+                self.logger.info("[OK] Successfully accessed dashboard (already logged in!)")
+                return True
+                
+        except Exception as e:
+            self.logger.error(f"Error checking login status: {e}")
             return False
     
     async def login_pr_social(self) -> bool:
@@ -769,9 +817,15 @@ class PRSocialTaskBot:
             if not await self.setup_browser():
                 return
             
-            # Login
-            if not await self.login_pr_social():
-                return
+            # Check if already logged in
+            already_logged_in = await self.check_already_logged_in()
+            
+            if already_logged_in:
+                self.logger.info("[OK] Using existing logged-in session!")
+            else:
+                # Need to login
+                if not await self.login_pr_social():
+                    return
             
             # Start task loop
             await self.task_loop()
