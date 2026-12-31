@@ -426,92 +426,85 @@ class PRSocialTaskBot:
         try:
             self.logger.info("[USER] Executing FOLLOW action...")
             
-            # Wait for direct link to Instagram profile
-            async def handle_popup(page):
-                self.logger.info("Instagram profile opened!")
-                await asyncio.sleep(2)
-                
-                # Find and click follow button
-                follow_btn = await page.query_selector(
+            # Look for direct link (panah serong / Buka Profil)
+            self.logger.info("Looking for direct link (arrow button/Buka Profil)...")
+            
+            # Playwright can listen for new page/tab opening
+            async with self.context.expect_page() as new_page_info:
+                link = await self.page.query_selector(
+                    "a[href*='instagram'], button:has-text('Buka Profil'), a:has-text('Buka'), a[target='_blank'], svg[data-icon='external-link']"
+                )
+                if link:
+                    await link.click()
+                    self.logger.info("Clicking direct link...")
+                else:
+                    self.logger.error("Could not find direct link")
+                    return False
+            
+            instagram_page = await new_page_info.value
+            await instagram_page.bring_to_front()
+            self.logger.info("Instagram profile opened!")
+            
+            # Find and click follow button
+            try:
+                follow_btn = await instagram_page.wait_for_selector(
                     "button:has-text('Follow'), button[aria-label*='Follow']",
                     timeout=10000
                 )
-                
                 if follow_btn:
                     await follow_btn.click()
                     self.logger.info("[OK] Follow button clicked!")
-                else:
-                    self.logger.warning("[WARN]  Follow button not found")
-                
-                await asyncio.sleep(2)
-                await page.close()
+                    await asyncio.sleep(2)
+            except:
+                self.logger.warning("[WARN] Follow button not found or already following")
             
-            # Listen for popup
-            self.context.on("page", handle_popup)
-            
-            # Look for direct link and click it
-            self.logger.info("Looking for direct link to Instagram profile...")
-            link = await self.page.query_selector(
-                "a[href*='instagram'], button:has-text('Buka Profil')",
-                timeout=10000
-            )
-            
-            if link:
-                await link.click()
-                await asyncio.sleep(5)
-                self.logger.info("[OK] Follow action completed!")
-                return True
-            else:
-                self.logger.error("Could not find direct link to Instagram profile")
-                return False
+            await instagram_page.close()
+            self.logger.info("[OK] Follow action completed!")
+            return True
                 
         except Exception as e:
             self.logger.error(f"Follow action error: {e}")
             return False
-    
+
     async def perform_like_action(self) -> bool:
         """Perform Like action"""
         try:
-            self.logger.info("[LIKE]  Executing LIKE action...")
+            self.logger.info("[LIKE] Executing LIKE action...")
             
-            # Wait for direct link to Instagram post
-            async def handle_popup(page):
-                self.logger.info("Instagram post opened!")
-                await asyncio.sleep(2)
-                
-                # Find and click like button
-                like_btn = await page.query_selector(
+            # Look for direct link (panah serong / Buka Postingan)
+            self.logger.info("Looking for direct link (arrow button/Buka Postingan)...")
+            
+            async with self.context.expect_page() as new_page_info:
+                link = await self.page.query_selector(
+                    "a[href*='instagram'], button:has-text('Buka Postingan'), a:has-text('Buka'), a[target='_blank']"
+                )
+                if link:
+                    await link.click()
+                    self.logger.info("Clicking direct link...")
+                else:
+                    self.logger.error("Could not find direct link")
+                    return False
+            
+            instagram_page = await new_page_info.value
+            await instagram_page.bring_to_front()
+            self.logger.info("Instagram post opened!")
+            
+            # Find and click like button
+            try:
+                like_btn = await instagram_page.wait_for_selector(
                     "button[aria-label*='Like'], svg[aria-label*='Like']",
                     timeout=10000
                 )
-                
                 if like_btn:
                     await like_btn.click()
                     self.logger.info("[OK] Like button clicked!")
-                else:
-                    self.logger.warning("[WARN]  Like button not found")
-                
-                await asyncio.sleep(2)
-                await page.close()
+                    await asyncio.sleep(2)
+            except:
+                self.logger.warning("[WARN] Like button not found or already liked")
             
-            # Listen for popup
-            self.context.on("page", handle_popup)
-            
-            # Look for direct link and click it
-            self.logger.info("Looking for direct link to Instagram post...")
-            link = await self.page.query_selector(
-                "a[href*='instagram'], button:has-text('Buka Postingan')",
-                timeout=10000
-            )
-            
-            if link:
-                await link.click()
-                await asyncio.sleep(5)
-                self.logger.info("[OK] Like action completed!")
-                return True
-            else:
-                self.logger.error("Could not find direct link to Instagram post")
-                return False
+            await instagram_page.close()
+            self.logger.info("[OK] Like action completed!")
+            return True
                 
         except Exception as e:
             self.logger.error(f"Like action error: {e}")
