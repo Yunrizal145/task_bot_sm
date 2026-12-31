@@ -60,11 +60,19 @@ class PRSocialTaskBot:
         logger = logging.getLogger(f"PRSocial_{self.platform}")
         logger.setLevel(logging.DEBUG)
         
-        fh = logging.FileHandler(log_file)
+        fh = logging.FileHandler(log_file, encoding='utf-8')
         fh.setLevel(logging.DEBUG)
         
+        # Console handler with UTF-8 for Windows
         ch = logging.StreamHandler()
         ch.setLevel(logging.INFO)
+        
+        # Fix Windows encoding (replace unsupported chars with ASCII equivalents)
+        try:
+            if hasattr(ch.stream, 'reconfigure'):
+                ch.stream.reconfigure(encoding='utf-8')
+        except:
+            pass  # Fallback if reconfigure not available
         
         formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
         fh.setFormatter(formatter)
@@ -101,7 +109,7 @@ class PRSocialTaskBot:
                     self.browser = await self.playwright.chromium.connect_over_cdp(
                         f"http://localhost:{self.browser_port}"
                     )
-                    self.logger.info("✅ Connected to existing Chrome!")
+                    self.logger.info("[OK] Connected to existing Chrome!")
                 except Exception as e:
                     self.logger.error(f"Failed to connect to Chrome: {e}")
                     self.logger.info("Make sure Chrome is running with:")
@@ -113,7 +121,7 @@ class PRSocialTaskBot:
                     headless=False,
                     args=["--disable-blink-features=AutomationControlled"]
                 )
-                self.logger.info("✅ Chromium launched!")
+                self.logger.info("[OK] Chromium launched!")
             
             # Create context and page
             self.context = await self.browser.new_context(
@@ -173,7 +181,7 @@ class PRSocialTaskBot:
             # Verify login success
             current_url = self.page.url
             if "dashboard" in current_url or "tasks" in current_url:
-                self.logger.info("✅ Login successful! Logged in to PR.Social")
+                self.logger.info("[OK] Login successful! Logged in to PR.Social")
                 return True
             else:
                 self.logger.error(f"Login failed. Current URL: {current_url}")
@@ -196,7 +204,7 @@ class PRSocialTaskBot:
             )
             
             if salin_button:
-                self.logger.info("📝 Detected: COMMENT task (3 columns)")
+                self.logger.info("[NOTE] Detected: COMMENT task (3 columns)")
                 return "comment"
             
             # Check if it's follow or like (2 columns: Buka Profil/Postingan, Konfirmasi)
@@ -210,14 +218,14 @@ class PRSocialTaskBot:
                 button_text = await buka_button.inner_text()
                 
                 if "Postingan" in button_text or "Post" in button_text:
-                    self.logger.info("❤️  Detected: LIKE task (2 columns)")
+                    self.logger.info("[LIKE]  Detected: LIKE task (2 columns)")
                     return "like"
                 else:
-                    self.logger.info("👤 Detected: FOLLOW task (2 columns)")
+                    self.logger.info("[USER] Detected: FOLLOW task (2 columns)")
                     return "follow"
             
             # Default to follow if cannot detect
-            self.logger.warning("⚠️  Could not detect task type, defaulting to FOLLOW")
+            self.logger.warning("[WARN]  Could not detect task type, defaulting to FOLLOW")
             return "follow"
             
         except Exception as e:
@@ -254,7 +262,7 @@ class PRSocialTaskBot:
                         )
                         
                         if error_msg:
-                            self.logger.warning("❌ Slot already taken: 'Semua slot sudah terisi'")
+                            self.logger.warning("[FAIL] Slot already taken: 'Semua slot sudah terisi'")
                             
                             # Click "Tugas Berikutnya" to try next task
                             next_button = await self.page.query_selector(
@@ -267,7 +275,7 @@ class PRSocialTaskBot:
                                 await asyncio.sleep(random.uniform(2, 3))
                                 continue
                         else:
-                            self.logger.info("✅ Task claimed successfully!")
+                            self.logger.info("[OK] Task claimed successfully!")
                             
                             # Detect task type
                             self.current_task_type = await self.detect_task_type()
@@ -311,7 +319,7 @@ class PRSocialTaskBot:
     async def perform_follow_action(self) -> bool:
         """Perform Follow action"""
         try:
-            self.logger.info("👤 Executing FOLLOW action...")
+            self.logger.info("[USER] Executing FOLLOW action...")
             
             # Wait for direct link to Instagram profile
             async def handle_popup(page):
@@ -326,9 +334,9 @@ class PRSocialTaskBot:
                 
                 if follow_btn:
                     await follow_btn.click()
-                    self.logger.info("✅ Follow button clicked!")
+                    self.logger.info("[OK] Follow button clicked!")
                 else:
-                    self.logger.warning("⚠️  Follow button not found")
+                    self.logger.warning("[WARN]  Follow button not found")
                 
                 await asyncio.sleep(2)
                 await page.close()
@@ -346,7 +354,7 @@ class PRSocialTaskBot:
             if link:
                 await link.click()
                 await asyncio.sleep(5)
-                self.logger.info("✅ Follow action completed!")
+                self.logger.info("[OK] Follow action completed!")
                 return True
             else:
                 self.logger.error("Could not find direct link to Instagram profile")
@@ -359,7 +367,7 @@ class PRSocialTaskBot:
     async def perform_like_action(self) -> bool:
         """Perform Like action"""
         try:
-            self.logger.info("❤️  Executing LIKE action...")
+            self.logger.info("[LIKE]  Executing LIKE action...")
             
             # Wait for direct link to Instagram post
             async def handle_popup(page):
@@ -374,9 +382,9 @@ class PRSocialTaskBot:
                 
                 if like_btn:
                     await like_btn.click()
-                    self.logger.info("✅ Like button clicked!")
+                    self.logger.info("[OK] Like button clicked!")
                 else:
-                    self.logger.warning("⚠️  Like button not found")
+                    self.logger.warning("[WARN]  Like button not found")
                 
                 await asyncio.sleep(2)
                 await page.close()
@@ -394,7 +402,7 @@ class PRSocialTaskBot:
             if link:
                 await link.click()
                 await asyncio.sleep(5)
-                self.logger.info("✅ Like action completed!")
+                self.logger.info("[OK] Like action completed!")
                 return True
             else:
                 self.logger.error("Could not find direct link to Instagram post")
@@ -407,7 +415,7 @@ class PRSocialTaskBot:
     async def perform_comment_action(self) -> bool:
         """Perform Comment action with screenshot"""
         try:
-            self.logger.info("💬 Executing COMMENT action (3 steps)...")
+            self.logger.info("[COMMENT] Executing COMMENT action (3 steps)...")
             
             # STEP 1: Copy comment text
             self.logger.info("\n[STEP 1/3] Copying comment text...")
@@ -418,10 +426,10 @@ class PRSocialTaskBot:
             
             if salin_btn:
                 await salin_btn.click()
-                self.logger.info("✅ Comment copied to clipboard!")
+                self.logger.info("[OK] Comment copied to clipboard!")
                 await asyncio.sleep(1)
             else:
-                self.logger.warning("⚠️  Copy comment button not found")
+                self.logger.warning("[WARN]  Copy comment button not found")
                 return False
             
             # STEP 2: Open post and paste comment
@@ -446,7 +454,7 @@ class PRSocialTaskBot:
                     
                     # Paste comment (Ctrl+V)
                     await page.keyboard.press("Control+V")
-                    self.logger.info("✅ Comment pasted!")
+                    self.logger.info("[OK] Comment pasted!")
                     await asyncio.sleep(1)
                     
                     # Find and click submit button
@@ -457,7 +465,7 @@ class PRSocialTaskBot:
                     
                     if submit_btn:
                         await submit_btn.click()
-                        self.logger.info("✅ Comment submitted!")
+                        self.logger.info("[OK] Comment submitted!")
                         await asyncio.sleep(3)  # Wait for comment to appear
                         
                         # STEP 3: Take screenshot
@@ -465,11 +473,11 @@ class PRSocialTaskBot:
                         self.screenshot_path = f"screenshots/comment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
                         
                         await page.screenshot(path=self.screenshot_path)
-                        self.logger.info(f"✅ Screenshot saved: {self.screenshot_path}")
+                        self.logger.info(f"[OK] Screenshot saved: {self.screenshot_path}")
                     else:
-                        self.logger.warning("⚠️  Submit button not found")
+                        self.logger.warning("[WARN]  Submit button not found")
                 else:
-                    self.logger.warning("⚠️  Comment field not found")
+                    self.logger.warning("[WARN]  Comment field not found")
                 
                 await asyncio.sleep(2)
                 await page.close()
@@ -486,7 +494,7 @@ class PRSocialTaskBot:
             if link:
                 await link.click()
                 await asyncio.sleep(8)  # Wait for action to complete
-                self.logger.info("✅ Comment action completed!")
+                self.logger.info("[OK] Comment action completed!")
                 return True
             else:
                 self.logger.error("Could not find direct link to Instagram post")
@@ -526,10 +534,10 @@ class PRSocialTaskBot:
             if check_btn:
                 await check_btn.click()
                 await asyncio.sleep(2)
-                self.logger.info(f"✅ Action verified ({task_name})!")
+                self.logger.info(f"[OK] Action verified ({task_name})!")
                 return True
             else:
-                self.logger.warning(f"⚠️  {task_name} button not found")
+                self.logger.warning(f"[WARN]  {task_name} button not found")
                 return False
                 
         except Exception as e:
@@ -542,7 +550,7 @@ class PRSocialTaskBot:
             self.logger.info("\n[STEP 3/3] Uploading screenshot...")
             
             if not self.screenshot_path or not os.path.exists(self.screenshot_path):
-                self.logger.error("⚠️  Screenshot not found!")
+                self.logger.error("[WARN]  Screenshot not found!")
                 return False
             
             # Look for file upload input
@@ -555,9 +563,9 @@ class PRSocialTaskBot:
                 self.logger.info(f"Found file upload input, uploading {self.screenshot_path}...")
                 await file_input.set_input_files(self.screenshot_path)
                 await asyncio.sleep(2)
-                self.logger.info("✅ Screenshot uploaded!")
+                self.logger.info("[OK] Screenshot uploaded!")
             else:
-                self.logger.warning("⚠️  File upload input not found, trying alternative upload method...")
+                self.logger.warning("[WARN]  File upload input not found, trying alternative upload method...")
             
             # Look for and click verify/check button
             check_btn = await self.page.query_selector(
@@ -568,10 +576,10 @@ class PRSocialTaskBot:
             if check_btn:
                 await check_btn.click()
                 await asyncio.sleep(2)
-                self.logger.info("✅ Comment verified!")
+                self.logger.info("[OK] Comment verified!")
                 return True
             else:
-                self.logger.warning("⚠️  Check Comment button not found")
+                self.logger.warning("[WARN]  Check Comment button not found")
                 return False
                 
         except Exception as e:
@@ -598,11 +606,11 @@ class PRSocialTaskBot:
                 await asyncio.sleep(wait_time)
                 
                 self.task_count += 1
-                self.logger.info(f"✅ Moved to next task (Total: {self.task_count})")
+                self.logger.info(f"[OK] Moved to next task (Total: {self.task_count})")
                 
                 return True
             else:
-                self.logger.warning("⚠️  Next task button not found")
+                self.logger.warning("[WARN]  Next task button not found")
                 return False
                 
         except Exception as e:
@@ -624,7 +632,7 @@ class PRSocialTaskBot:
                 self.logger.info(f"Time remaining: {i}s")
                 await asyncio.sleep(10)
             
-            self.logger.info("✅ Rest complete! Resuming tasks...\n")
+            self.logger.info("[OK] Rest complete! Resuming tasks...\n")
             return True
         
         return False
