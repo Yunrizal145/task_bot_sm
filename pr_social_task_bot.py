@@ -161,12 +161,25 @@ class PRSocialTaskBot:
             try:
                 # Wait for page to fully load
                 await self.page.wait_for_load_state("domcontentloaded", timeout=10000)
+                await asyncio.sleep(2)
                 
                 # Find email/username field (try multiple selectors)
-                email_field = await self.page.query_selector(
-                    "input[type='text'], input[type='email'], input[name='log'], input[placeholder*='Email'], input[placeholder*='nama']",
-                    timeout=5000
-                )
+                email_selectors = [
+                    "input[type='text']",
+                    "input[type='email']", 
+                    "input[name='log']",
+                    "input[placeholder*='Email']",
+                    "input[placeholder*='name']"
+                ]
+                
+                email_field = None
+                for selector in email_selectors:
+                    try:
+                        email_field = await self.page.wait_for_selector(selector, timeout=3000)
+                        if email_field:
+                            break
+                    except:
+                        continue
                 
                 if email_field:
                     await email_field.fill(username)
@@ -176,10 +189,7 @@ class PRSocialTaskBot:
                     return False
                 
                 # Find password field
-                password_field = await self.page.query_selector(
-                    "input[type='password'], input[name='pwd']",
-                    timeout=5000
-                )
+                password_field = await self.page.wait_for_selector("input[type='password']", timeout=5000)
                 
                 if password_field:
                     await password_field.fill(password)
