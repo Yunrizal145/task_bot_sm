@@ -353,7 +353,7 @@ class PRSocialTaskBot:
                 attempt += 1
                 self.logger.info(f"Attempt {attempt}/{max_retries} to find task...")
                 
-                # Click "Mulai" button
+                # Click button starting with "Mulai"
                 try:
                     mulai_button = await self.page.wait_for_selector(
                         "button:has-text('Mulai'), a:has-text('Mulai')",
@@ -362,36 +362,52 @@ class PRSocialTaskBot:
                     
                     if mulai_button:
                         await mulai_button.click()
-                        await asyncio.sleep(2)
+                        self.logger.info("Clicked 'Mulai' button")
                         
-                        # Check if we got the task or hit the slot limit
+                        # Wait 1 second as requested to check if task can proceed
+                        await asyncio.sleep(1)
+                        
+                        # Check if we hit slot limit or need "Tugas Berikutnya -->"
                         try:
                             error_msg = await self.page.wait_for_selector(
                                 "text=Semua slot sudah terisi",
-                                timeout=3000
+                                timeout=2000
                             )
                             
                             if error_msg:
                                 self.logger.warning("[FAIL] Slot already taken: 'Semua slot sudah terisi'")
                                 
-                                # Click "Tugas Berikutnya" to try next task
+                                # Click "Tugas Berikutnya -->"
                                 next_button = await self.page.wait_for_selector(
                                     "button:has-text('Tugas Berikutnya'), a:has-text('Tugas Berikutnya')",
-                                    timeout=3000
+                                    timeout=2000
                                 )
                                 
                                 if next_button:
                                     await next_button.click()
+                                    self.logger.info("Clicked 'Tugas Berikutnya -->'")
                                     await asyncio.sleep(random.uniform(2, 3))
                                     continue
                         except:
-                            # No error message found, means we claimed the task successfully!
-                            self.logger.info("[OK] Task claimed successfully!")
-                            
-                            # Detect task type
-                            self.current_task_type = await self.detect_task_type()
-                            
-                            return True
+                            pass
+                        
+                        # Check if "Periksa" button exists (indicates task successfully claimed)
+                        try:
+                            periksa_btn = await self.page.wait_for_selector(
+                                "button:has-text('Periksa'), a:has-text('Periksa')",
+                                timeout=2000
+                            )
+                            if periksa_btn:
+                                self.logger.info("[OK] Task claimed successfully (Found 'Periksa' button)!")
+                                self.current_task_type = await self.detect_task_type()
+                                return True
+                        except:
+                            pass
+                        
+                        # Default success if no error
+                        self.logger.info("[OK] Task claimed successfully!")
+                        self.current_task_type = await self.detect_task_type()
+                        return True
                     else:
                         self.logger.warning("Mulai button not found")
                         await asyncio.sleep(random.uniform(2, 3))
