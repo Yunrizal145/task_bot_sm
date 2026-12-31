@@ -183,141 +183,120 @@ class PRSocialTaskBot:
             self.logger.error(f"Error checking login status: {e}")
             return False
     
-    async def login_pr_social(self) -> bool:
-        """Login to PR.Social - Trigger CAPTCHA first by clicking login immediately"""
+    async def navigate_to_tasks(self) -> bool:
+        """Navigate to Menu Tugas from dashboard sidebar"""
         try:
-            self.logger.info("=" * 70)
-            self.logger.info("Starting PR.Social Login (Trigger CAPTCHA First)")
-            self.logger.info("=" * 70)
-            
-            creds = self._load_credentials()
-            username = creds.get('username')
-            password = creds.get('password')
-            
-            if not username or not password:
-                self.logger.error("PR.Social credentials incomplete")
-                return False
-            
-            self.logger.info("Navigating to PR.Social login...")
-            await self.page.goto("https://pr.social/login", wait_until="domcontentloaded", timeout=60000)
+            self.logger.info("Looking for 'Menu Tugas' in sidebar...")
             await asyncio.sleep(2)
             
-            # STEP 1: IMMEDIATELY click "Masuk" button to trigger CAPTCHA popup
+            # Try to click "Tugas" or "Menu Tugas" link/button
+            tugas_selectors = [
+                "a:has-text('Tugas')",
+                "a:has-text('Menu Tugas')",
+                "button:has-text('Tugas')",
+                "//a[contains(text(), 'Tugas')]",
+                "//span[contains(text(), 'Tugas')]"
+            ]
+            
+            tugas_clicked = False
+            for selector in tugas_selectors:
+                try:
+                    tugas_btn = await self.page.wait_for_selector(selector, timeout=3000)
+                    if tugas_btn:
+                        await tugas_btn.click()
+                        self.logger.info(f"[OK] Clicked 'Tugas' menu (selector: {selector})")
+                        tugas_clicked = True
+                        break
+                except:
+                    continue
+            
+            if not tugas_clicked:
+                self.logger.warning("Menu Tugas not found, attempting direct navigation to /tasks...")
+                await self.page.goto("https://pr.social/tasks", wait_until="domcontentloaded", timeout=30000)
+            
+            await asyncio.sleep(2)
+            return True
+            
+        except Exception as e:
+            self.logger.error(f"Error navigating to tasks: {e}")
+            return False
+
+    async def login_pr_social(self) -> bool:
+        """Login to PR.Social / Verify existing session"""
+        try:
             self.logger.info("=" * 70)
-            self.logger.info("[WAIT] Clicking login button immediately to trigger CAPTCHA...")
+            self.logger.info("Starting PR.Social Access Check")
             self.logger.info("=" * 70)
             
+            current_url = self.page.url
+            self.logger.info(f"Current URL: {current_url}")
+            
+            # If not on login page, navigate to login
+            if "login" not in current_url and "pr.social" not in current_url:
+                self.logger.info("Navigating to PR.Social login...")
+                await self.page.goto("https://pr.social/login", wait_until="domcontentloaded", timeout=60000)
+                await asyncio.sleep(2)
+            
+            # Click "Masuk" button
+            self.logger.info("Clicking 'Masuk' button...")
             login_button_selectors = [
                 "button:has-text('Masuk')",
                 "button:has-text('Sign in')",
                 "button:has-text('Log in')",
                 "button[type='submit']",
-                "input[type='submit']",
-                "button.btn"
+                "input[type='submit']"
             ]
             
-            login_clicked = False
             for selector in login_button_selectors:
                 try:
                     login_btn = await self.page.wait_for_selector(selector, timeout=3000)
                     if login_btn:
                         await login_btn.click()
                         self.logger.info(f"Initial login button clicked (selector: {selector})")
-                        login_clicked = True
                         break
                 except:
                     continue
             
-            if not login_clicked:
-                self.logger.warning("Initial login button not found, continuing to fill form anyway...")
+            # Wait for navigation/dashboard to load
+            await asyncio.sleep(4)
+            current_url = self.page.url
+            self.logger.info(f"URL after clicking Masuk: {current_url}")
             
-            # STEP 2: Wait for user to solve CAPTCHA popup (10 seconds)
-            self.logger.info("=" * 70)
-            self.logger.info("[WAIT] SOLVE CAPTCHA NOW - Waiting 10 seconds...")
-            self.logger.info("=" * 70)
-            await asyncio.sleep(10)
-            
-            # STEP 3: Fill credentials
-            self.logger.info(f"Filling login form...")
-            
-            try:
-                # Find email/username field
-                email_selectors = [
-                    "input[type='text']",
-                    "input[type='email']", 
-                    "input[name='log']",
-                    "input[placeholder*='Email']",
-                    "input[placeholder*='name']"
-                ]
+            # Check if login succeeded or already logged in
+            if "login" not in current_url:
+                self.logger.info("[OK] Successfully entered dashboard/main site!")
+                # Navigate to Menu Tugas
+                return await self.navigate_to_tasks()
+            else:
+                self.logger.warning("Still on login page, attempting to fill credentials if needed...")
+                # Fallback credential fill if still stuck on login
+                creds = self._load_credentials()
+                username = creds.get('username')
+                password = creds.get('password')
                 
-                email_field = None
-                for selector in email_selectors:
+                email_field = await self.page.query_selector("input[type='text'], input[type='email']")
+                if email_field and username:
+                    await email_field.fill(username)
+                
+                pass_field = await self.page.query_selector("input[type='password']")
+                if pass_field and password:
+                    await pass_field.fill(password)
+                
+                # Submit again
+                for selector in login_button_selectors:
                     try:
-                        email_field = await self.page.wait_for_selector(selector, timeout=3000)
-                        if email_field:
+                        login_btn = await self.page.query_selector(selector)
+                        if login_btn:
+                            await login_btn.click()
                             break
                     except:
                         continue
-                
-                if email_field:
-                    await email_field.fill(username)
-                    self.logger.info(f"Email/username filled: {username}")
-                else:
-                    self.logger.error("Email field not found!")
-                    return False
-                
-                # Find password field
-                password_field = await self.page.wait_for_selector("input[type='password']", timeout=5000)
-                
-                if password_field:
-                    await password_field.fill(password)
-                    self.logger.info("Password filled")
-                else:
-                    self.logger.error("Password field not found!")
-                    return False
-                    
-            except Exception as e:
-                self.logger.error(f"Error filling form: {e}")
-                return False
+                        
+                await asyncio.sleep(4)
+                return await self.navigate_to_tasks()
             
-            # STEP 4: Click login button again to submit
-            self.logger.info("Clicking submit login button...")
-            
-            login_clicked = False
-            for selector in login_button_selectors:
-                try:
-                    login_btn = await self.page.wait_for_selector(selector, timeout=3000)
-                    if login_btn:
-                        await login_btn.click()
-                        self.logger.info(f"Submit button clicked (selector: {selector})")
-                        login_clicked = True
-                        break
-                except:
-                    continue
-            
-            if not login_clicked:
-                self.logger.error("Submit button not found!")
-                return False
-            
-            # STEP 5: Wait for dashboard to load
-            self.logger.info("Waiting for dashboard to load...")
-            await self.page.wait_for_load_state("domcontentloaded", timeout=60000)
-            await asyncio.sleep(3)
-            
-            # Verify login success
-            current_url = self.page.url
-            if "dashboard" in current_url or "tasks" in current_url:
-                self.logger.info("[OK] Login successful! Logged in to PR.Social")
-                return True
-            else:
-                self.logger.error(f"Login failed. Current URL: {current_url}")
-                return False
-            
-        except PlaywrightTimeoutError as e:
-            self.logger.error(f"Timeout during login: {e}")
-            return False
         except Exception as e:
-            self.logger.error(f"Login error: {e}", exc_info=True)
+            self.logger.error(f"Access error: {e}", exc_info=True)
             return False
     
     async def detect_task_type(self) -> str:
