@@ -39,6 +39,14 @@ class PRSocialTaskBot:
         self.start_time = None
         self.session_start = datetime.now()
         
+        # Task state
+        self.current_task_type = None  # 'follow', 'like', 'comment'
+        self.comment_text = None
+        self.screenshot_path = None
+        
+        # Create screenshots directory
+        os.makedirs("screenshots", exist_ok=True)
+        
     def _setup_logger(self) -> logging.Logger:
         """Setup logger"""
         log_dir = "logs"
@@ -178,6 +186,44 @@ class PRSocialTaskBot:
             self.logger.error(f"Login error: {e}", exc_info=True)
             return False
     
+    async def detect_task_type(self) -> str:
+        """Detect task type: follow, like, or comment"""
+        try:
+            # Check for comment task (3 columns: Salin Komentar, Buka Postingan, Screenshot)
+            salin_button = await self.page.query_selector(
+                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')",
+                timeout=2000
+            )
+            
+            if salin_button:
+                self.logger.info("📝 Detected: COMMENT task (3 columns)")
+                return "comment"
+            
+            # Check if it's follow or like (2 columns: Buka Profil/Postingan, Konfirmasi)
+            # Differentiate by checking URL or button text
+            buka_button = await self.page.query_selector(
+                "button:has-text('Buka Profil'), button:has-text('Buka Postingan'), a:has-text('Buka')",
+                timeout=2000
+            )
+            
+            if buka_button:
+                button_text = await buka_button.inner_text()
+                
+                if "Postingan" in button_text or "Post" in button_text:
+                    self.logger.info("❤️  Detected: LIKE task (2 columns)")
+                    return "like"
+                else:
+                    self.logger.info("👤 Detected: FOLLOW task (2 columns)")
+                    return "follow"
+            
+            # Default to follow if cannot detect
+            self.logger.warning("⚠️  Could not detect task type, defaulting to FOLLOW")
+            return "follow"
+            
+        except Exception as e:
+            self.logger.error(f"Error detecting task type: {e}")
+            return "follow"
+    
     async def find_and_claim_task(self) -> bool:
         """Find available task and claim it"""
         try:
@@ -222,6 +268,10 @@ class PRSocialTaskBot:
                                 continue
                         else:
                             self.logger.info("✅ Task claimed successfully!")
+                            
+                            # Detect task type
+                            self.current_task_type = await self.detect_task_type()
+                            
                             return True
                     else:
                         self.logger.warning("Mulai button not found")
@@ -239,28 +289,46 @@ class PRSocialTaskBot:
             return False
     
     async def perform_social_media_action(self) -> bool:
-        """Perform action on social media (follow, like, etc)"""
+        """Perform action based on task type"""
         try:
             self.logger.info("\n--- Performing social media action ---")
+            self.logger.info(f"Task type: {self.current_task_type.upper()}")
             
-            # Wait for direct link to social media
-            self.logger.info(f"Waiting for {self.platform} direct link to open...")
-            
-            # Listen for new page/tab
-            async def handle_popup(page):
-                self.logger.info(f"Social media page opened!")
+            if self.current_task_type == "follow":
+                return await self.perform_follow_action()
+            elif self.current_task_type == "like":
+                return await self.perform_like_action()
+            elif self.current_task_type == "comment":
+                return await self.perform_comment_action()
+            else:
+                self.logger.error(f"Unknown task type: {self.current_task_type}")
+                return False
                 
+        except Exception as e:
+            self.logger.error(f"Error performing action: {e}")
+            return False
+    
+    async def perform_follow_action(self) -> bool:
+        """Perform Follow action"""
+        try:
+            self.logger.info("👤 Executing FOLLOW action...")
+            
+            # Wait for direct link to Instagram profile
+            async def handle_popup(page):
+                self.logger.info("Instagram profile opened!")
                 await asyncio.sleep(2)
                 
-                # Perform action based on platform
-                if self.platform == 'instagram':
-                    await self.perform_instagram_action(page)
-                elif self.platform == 'twitter':
-                    await self.perform_twitter_action(page)
-                elif self.platform == 'youtube':
-                    await self.perform_youtube_action(page)
-                elif self.platform == 'tiktok':
-                    await self.perform_tiktok_action(page)
+                # Find and click follow button
+                follow_btn = await page.query_selector(
+                    "button:has-text('Follow'), button[aria-label*='Follow']",
+                    timeout=10000
+                )
+                
+                if follow_btn:
+                    await follow_btn.click()
+                    self.logger.info("✅ Follow button clicked!")
+                else:
+                    self.logger.warning("⚠️  Follow button not found")
                 
                 await asyncio.sleep(2)
                 await page.close()
@@ -269,129 +337,245 @@ class PRSocialTaskBot:
             self.context.on("page", handle_popup)
             
             # Look for direct link and click it
-            self.logger.info("Looking for direct link to social media...")
-            
-            # Try to find and click the link that opens social media
+            self.logger.info("Looking for direct link to Instagram profile...")
             link = await self.page.query_selector(
-                f"a[href*='{self.platform}'], a:has-text('Open'), button:has-text('Open')",
+                "a[href*='instagram'], button:has-text('Buka Profil')",
                 timeout=10000
             )
             
             if link:
                 await link.click()
-                await asyncio.sleep(5)  # Wait for action to complete
-                self.logger.info("✅ Action completed!")
+                await asyncio.sleep(5)
+                self.logger.info("✅ Follow action completed!")
                 return True
             else:
-                self.logger.error("Could not find direct link to social media")
+                self.logger.error("Could not find direct link to Instagram profile")
                 return False
                 
         except Exception as e:
-            self.logger.error(f"Error performing action: {e}")
+            self.logger.error(f"Follow action error: {e}")
             return False
     
-    async def perform_instagram_action(self, page: Page):
-        """Perform Instagram action (follow)"""
+    async def perform_like_action(self) -> bool:
+        """Perform Like action"""
         try:
-            self.logger.info("Performing Instagram action...")
+            self.logger.info("❤️  Executing LIKE action...")
             
-            # Find and click follow button
-            follow_btn = await page.query_selector(
-                "button:has-text('Follow'), button:has-text('Follow User')",
+            # Wait for direct link to Instagram post
+            async def handle_popup(page):
+                self.logger.info("Instagram post opened!")
+                await asyncio.sleep(2)
+                
+                # Find and click like button
+                like_btn = await page.query_selector(
+                    "button[aria-label*='Like'], svg[aria-label*='Like']",
+                    timeout=10000
+                )
+                
+                if like_btn:
+                    await like_btn.click()
+                    self.logger.info("✅ Like button clicked!")
+                else:
+                    self.logger.warning("⚠️  Like button not found")
+                
+                await asyncio.sleep(2)
+                await page.close()
+            
+            # Listen for popup
+            self.context.on("page", handle_popup)
+            
+            # Look for direct link and click it
+            self.logger.info("Looking for direct link to Instagram post...")
+            link = await self.page.query_selector(
+                "a[href*='instagram'], button:has-text('Buka Postingan')",
                 timeout=10000
             )
             
-            if follow_btn:
-                await follow_btn.click()
-                self.logger.info("✅ Instagram: Followed user!")
+            if link:
+                await link.click()
+                await asyncio.sleep(5)
+                self.logger.info("✅ Like action completed!")
+                return True
             else:
-                self.logger.warning("⚠️  Follow button not found on Instagram")
+                self.logger.error("Could not find direct link to Instagram post")
+                return False
                 
         except Exception as e:
-            self.logger.error(f"Instagram action error: {e}")
+            self.logger.error(f"Like action error: {e}")
+            return False
     
-    async def perform_twitter_action(self, page: Page):
-        """Perform Twitter action (follow/like)"""
+    async def perform_comment_action(self) -> bool:
+        """Perform Comment action with screenshot"""
         try:
-            self.logger.info("Performing Twitter action...")
+            self.logger.info("💬 Executing COMMENT action (3 steps)...")
             
-            # Find and click follow button
-            follow_btn = await page.query_selector(
-                "button[aria-label*='Follow'], button[data-testid*='follow']",
+            # STEP 1: Copy comment text
+            self.logger.info("\n[STEP 1/3] Copying comment text...")
+            salin_btn = await self.page.query_selector(
+                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')",
+                timeout=5000
+            )
+            
+            if salin_btn:
+                await salin_btn.click()
+                self.logger.info("✅ Comment copied to clipboard!")
+                await asyncio.sleep(1)
+            else:
+                self.logger.warning("⚠️  Copy comment button not found")
+                return False
+            
+            # STEP 2: Open post and paste comment
+            self.logger.info("\n[STEP 2/3] Opening post and pasting comment...")
+            
+            async def handle_comment_popup(page):
+                self.logger.info("Instagram post opened!")
+                await asyncio.sleep(2)
+                
+                # Find comment input field
+                comment_field = await page.query_selector(
+                    "textarea[aria-label*='comment'], input[placeholder*='comment'], textarea[placeholder*='Add a comment']",
+                    timeout=10000
+                )
+                
+                if comment_field:
+                    self.logger.info("Found comment field, pasting comment...")
+                    
+                    # Focus on field
+                    await comment_field.click()
+                    await asyncio.sleep(0.5)
+                    
+                    # Paste comment (Ctrl+V)
+                    await page.keyboard.press("Control+V")
+                    self.logger.info("✅ Comment pasted!")
+                    await asyncio.sleep(1)
+                    
+                    # Find and click submit button
+                    submit_btn = await page.query_selector(
+                        "button:has-text('Post'), button:has-text('Share'), button[type='submit']",
+                        timeout=5000
+                    )
+                    
+                    if submit_btn:
+                        await submit_btn.click()
+                        self.logger.info("✅ Comment submitted!")
+                        await asyncio.sleep(3)  # Wait for comment to appear
+                        
+                        # STEP 3: Take screenshot
+                        self.logger.info("\n[STEP 3/3] Taking screenshot...")
+                        self.screenshot_path = f"screenshots/comment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+                        
+                        await page.screenshot(path=self.screenshot_path)
+                        self.logger.info(f"✅ Screenshot saved: {self.screenshot_path}")
+                    else:
+                        self.logger.warning("⚠️  Submit button not found")
+                else:
+                    self.logger.warning("⚠️  Comment field not found")
+                
+                await asyncio.sleep(2)
+                await page.close()
+            
+            # Listen for popup
+            self.context.on("page", handle_comment_popup)
+            
+            # Click link to open post
+            link = await self.page.query_selector(
+                "a[href*='instagram'], button:has-text('Buka Postingan')",
                 timeout=10000
             )
             
-            if follow_btn:
-                await follow_btn.click()
-                self.logger.info("✅ Twitter: Followed user!")
+            if link:
+                await link.click()
+                await asyncio.sleep(8)  # Wait for action to complete
+                self.logger.info("✅ Comment action completed!")
+                return True
             else:
-                self.logger.warning("⚠️  Follow button not found on Twitter")
+                self.logger.error("Could not find direct link to Instagram post")
+                return False
                 
         except Exception as e:
-            self.logger.error(f"Twitter action error: {e}")
-    
-    async def perform_youtube_action(self, page: Page):
-        """Perform YouTube action (subscribe)"""
-        try:
-            self.logger.info("Performing YouTube action...")
-            
-            # Find and click subscribe button
-            subscribe_btn = await page.query_selector(
-                "button:has-text('Subscribe'), yt-button-shape:has-text('Subscribe')",
-                timeout=10000
-            )
-            
-            if subscribe_btn:
-                await subscribe_btn.click()
-                self.logger.info("✅ YouTube: Subscribed to channel!")
-            else:
-                self.logger.warning("⚠️  Subscribe button not found on YouTube")
-                
-        except Exception as e:
-            self.logger.error(f"YouTube action error: {e}")
-    
-    async def perform_tiktok_action(self, page: Page):
-        """Perform TikTok action (follow)"""
-        try:
-            self.logger.info("Performing TikTok action...")
-            
-            # Find and click follow button
-            follow_btn = await page.query_selector(
-                "button:has-text('Follow'), button[data-e2e*='follow']",
-                timeout=10000
-            )
-            
-            if follow_btn:
-                await follow_btn.click()
-                self.logger.info("✅ TikTok: Followed user!")
-            else:
-                self.logger.warning("⚠️  Follow button not found on TikTok")
-                
-        except Exception as e:
-            self.logger.error(f"TikTok action error: {e}")
+            self.logger.error(f"Comment action error: {e}")
+            return False
     
     async def verify_action(self) -> bool:
-        """Click 'Check Follow' to verify action"""
+        """Click verify button based on task type"""
         try:
-            self.logger.info("\n--- Verifying action (Check Follow) ---")
+            self.logger.info("\n--- Verifying action ---")
             
-            # Click "Check Follow" button
+            # For comment tasks, need to upload screenshot first
+            if self.current_task_type == "comment":
+                return await self.verify_comment_action()
+            else:
+                # For follow/like tasks
+                return await self.verify_follow_or_like_action()
+                
+        except Exception as e:
+            self.logger.error(f"Error during verification: {e}")
+            return False
+    
+    async def verify_follow_or_like_action(self) -> bool:
+        """Verify Follow or Like action"""
+        try:
+            task_name = "Check Follow" if self.current_task_type == "follow" else "Check Like"
+            self.logger.info(f"Looking for '{task_name}' button...")
+            
             check_btn = await self.page.query_selector(
-                "button:has-text('Check Follow'), button:has-text('Verify'), button:has-text('Check')",
+                f"button:has-text('{task_name}'), button:has-text('Verify'), button:has-text('Check')",
                 timeout=10000
             )
             
             if check_btn:
                 await check_btn.click()
                 await asyncio.sleep(2)
-                self.logger.info("✅ Action verified!")
+                self.logger.info(f"✅ Action verified ({task_name})!")
                 return True
             else:
-                self.logger.warning("⚠️  Check Follow button not found")
+                self.logger.warning(f"⚠️  {task_name} button not found")
                 return False
                 
         except Exception as e:
-            self.logger.error(f"Error during verification: {e}")
+            self.logger.error(f"Error verifying action: {e}")
+            return False
+    
+    async def verify_comment_action(self) -> bool:
+        """Verify Comment action by uploading screenshot"""
+        try:
+            self.logger.info("\n[STEP 3/3] Uploading screenshot...")
+            
+            if not self.screenshot_path or not os.path.exists(self.screenshot_path):
+                self.logger.error("⚠️  Screenshot not found!")
+                return False
+            
+            # Look for file upload input
+            file_input = await self.page.query_selector(
+                "input[type='file'], input[accept*='image']",
+                timeout=5000
+            )
+            
+            if file_input:
+                self.logger.info(f"Found file upload input, uploading {self.screenshot_path}...")
+                await file_input.set_input_files(self.screenshot_path)
+                await asyncio.sleep(2)
+                self.logger.info("✅ Screenshot uploaded!")
+            else:
+                self.logger.warning("⚠️  File upload input not found, trying alternative upload method...")
+            
+            # Look for and click verify/check button
+            check_btn = await self.page.query_selector(
+                "button:has-text('Check Comment'), button:has-text('Verify'), button:has-text('Submit')",
+                timeout=10000
+            )
+            
+            if check_btn:
+                await check_btn.click()
+                await asyncio.sleep(2)
+                self.logger.info("✅ Comment verified!")
+                return True
+            else:
+                self.logger.warning("⚠️  Check Comment button not found")
+                return False
+                
+        except Exception as e:
+            self.logger.error(f"Error verifying comment: {e}")
             return False
     
     async def next_task(self) -> bool:
