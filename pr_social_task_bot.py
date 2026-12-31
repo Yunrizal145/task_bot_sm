@@ -156,8 +156,41 @@ class PRSocialTaskBot:
             
             # Fill credentials
             self.logger.info(f"Filling login form...")
-            await self.page.fill("input[name='email'], input[name='username']", username, timeout=10000)
-            await self.page.fill("input[type='password']", password, timeout=10000)
+            
+            # Try multiple selectors for email/username field
+            try:
+                # Wait for page to fully load
+                await self.page.wait_for_load_state("domcontentloaded", timeout=10000)
+                
+                # Find email/username field (try multiple selectors)
+                email_field = await self.page.query_selector(
+                    "input[type='text'], input[type='email'], input[name='log'], input[placeholder*='Email'], input[placeholder*='nama']",
+                    timeout=5000
+                )
+                
+                if email_field:
+                    await email_field.fill(username)
+                    self.logger.info(f"Email/username filled: {username}")
+                else:
+                    self.logger.error("Email field not found!")
+                    return False
+                
+                # Find password field
+                password_field = await self.page.query_selector(
+                    "input[type='password'], input[name='pwd']",
+                    timeout=5000
+                )
+                
+                if password_field:
+                    await password_field.fill(password)
+                    self.logger.info("Password filled")
+                else:
+                    self.logger.error("Password field not found!")
+                    return False
+                    
+            except Exception as e:
+                self.logger.error(f"Error filling form: {e}")
+                return False
             
             self.logger.info("=" * 70)
             self.logger.info("⏸️  CAPTCHA REQUIRED - Please solve it now!")
