@@ -31,7 +31,8 @@ class PRSocialAPI:
             try:
                 with open(CONFIG_FILE, 'r') as f:
                     config = json.load(f)
-                    self.api_token = config.get('pr_social_api_token')
+                    # Try both field names for backward compatibility
+                    self.api_token = config.get('pr_social_api_token') or config.get('api_key')
             except Exception as e:
                 log_action("API Config", "error", f"Failed to load config: {e}")
     
