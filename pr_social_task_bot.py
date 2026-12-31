@@ -184,10 +184,10 @@ class PRSocialTaskBot:
             return False
     
     async def login_pr_social(self) -> bool:
-        """Login to PR.Social dashboard"""
+        """Login to PR.Social - Trigger CAPTCHA first by clicking login immediately"""
         try:
             self.logger.info("=" * 70)
-            self.logger.info("Starting PR.Social Login")
+            self.logger.info("Starting PR.Social Login (Trigger CAPTCHA First)")
             self.logger.info("=" * 70)
             
             creds = self._load_credentials()
@@ -198,20 +198,50 @@ class PRSocialTaskBot:
                 self.logger.error("PR.Social credentials incomplete")
                 return False
             
-            self.logger.info("Navigating to PR.Social...")
+            self.logger.info("Navigating to PR.Social login...")
             await self.page.goto("https://pr.social/login", wait_until="domcontentloaded", timeout=60000)
             await asyncio.sleep(2)
             
-            # Fill credentials
+            # STEP 1: IMMEDIATELY click "Masuk" button to trigger CAPTCHA popup
+            self.logger.info("=" * 70)
+            self.logger.info("[WAIT] Clicking login button immediately to trigger CAPTCHA...")
+            self.logger.info("=" * 70)
+            
+            login_button_selectors = [
+                "button:has-text('Masuk')",
+                "button:has-text('Sign in')",
+                "button:has-text('Log in')",
+                "button[type='submit']",
+                "input[type='submit']",
+                "button.btn"
+            ]
+            
+            login_clicked = False
+            for selector in login_button_selectors:
+                try:
+                    login_btn = await self.page.wait_for_selector(selector, timeout=3000)
+                    if login_btn:
+                        await login_btn.click()
+                        self.logger.info(f"Initial login button clicked (selector: {selector})")
+                        login_clicked = True
+                        break
+                except:
+                    continue
+            
+            if not login_clicked:
+                self.logger.warning("Initial login button not found, continuing to fill form anyway...")
+            
+            # STEP 2: Wait for user to solve CAPTCHA popup (10 seconds)
+            self.logger.info("=" * 70)
+            self.logger.info("[WAIT] SOLVE CAPTCHA NOW - Waiting 10 seconds...")
+            self.logger.info("=" * 70)
+            await asyncio.sleep(10)
+            
+            # STEP 3: Fill credentials
             self.logger.info(f"Filling login form...")
             
-            # Try multiple selectors for email/username field
             try:
-                # Wait for page to fully load
-                await self.page.wait_for_load_state("domcontentloaded", timeout=10000)
-                await asyncio.sleep(2)
-                
-                # Find email/username field (try multiple selectors)
+                # Find email/username field
                 email_selectors = [
                     "input[type='text']",
                     "input[type='email']", 
@@ -250,27 +280,8 @@ class PRSocialTaskBot:
                 self.logger.error(f"Error filling form: {e}")
                 return False
             
-            self.logger.info("=" * 70)
-            self.logger.info("[WAIT] CAPTCHA REQUIRED - Please solve it now!")
-            self.logger.info("=" * 70)
-            self.logger.info("Waiting 10 seconds for manual CAPTCHA solve...")
-            self.logger.info("After solving, bot will click login button automatically")
-            self.logger.info("=" * 70)
-            
-            # Wait for user to solve CAPTCHA (10 seconds)
-            await asyncio.sleep(10)
-            
-            # Click login button (try multiple selectors)
-            self.logger.info("Clicking login button...")
-            
-            login_button_selectors = [
-                "button:has-text('Sign in')",
-                "button:has-text('Masuk')",
-                "button:has-text('Log in')",
-                "button[type='submit']",
-                "input[type='submit']",
-                "button.btn"
-            ]
+            # STEP 4: Click login button again to submit
+            self.logger.info("Clicking submit login button...")
             
             login_clicked = False
             for selector in login_button_selectors:
@@ -278,24 +289,20 @@ class PRSocialTaskBot:
                     login_btn = await self.page.wait_for_selector(selector, timeout=3000)
                     if login_btn:
                         await login_btn.click()
-                        self.logger.info(f"Login button clicked (selector: {selector})")
+                        self.logger.info(f"Submit button clicked (selector: {selector})")
                         login_clicked = True
                         break
                 except:
                     continue
             
             if not login_clicked:
-                self.logger.error("Login button not found!")
+                self.logger.error("Submit button not found!")
                 return False
             
-            # Wait for CAPTCHA verification to process
-            self.logger.info("Waiting for CAPTCHA verification...")
-            await asyncio.sleep(5)
-            
-            # Wait for dashboard to load
+            # STEP 5: Wait for dashboard to load
             self.logger.info("Waiting for dashboard to load...")
             await self.page.wait_for_load_state("domcontentloaded", timeout=60000)
-            await asyncio.sleep(2)
+            await asyncio.sleep(3)
             
             # Verify login success
             current_url = self.page.url
