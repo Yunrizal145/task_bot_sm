@@ -203,18 +203,42 @@ class PRSocialTaskBot:
                 return False
             
             self.logger.info("=" * 70)
-            self.logger.info("⏸️  CAPTCHA REQUIRED - Please solve it now!")
+            self.logger.info("[WAIT] CAPTCHA REQUIRED - Please solve it now!")
             self.logger.info("=" * 70)
-            self.logger.info("Waiting 5 seconds for manual CAPTCHA solve...")
+            self.logger.info("Waiting 15 seconds for manual CAPTCHA solve...")
             self.logger.info("After solving, bot will click login button automatically")
             self.logger.info("=" * 70)
             
-            # Wait for user to solve CAPTCHA
-            await asyncio.sleep(5)
+            # Wait for user to solve CAPTCHA (increased to 15 seconds)
+            await asyncio.sleep(15)
             
-            # Click login button
+            # Click login button (try multiple selectors)
             self.logger.info("Clicking login button...")
-            await self.page.click("button[type='submit']", timeout=10000)
+            
+            login_button_selectors = [
+                "button:has-text('Sign in')",
+                "button:has-text('Masuk')",
+                "button:has-text('Log in')",
+                "button[type='submit']",
+                "input[type='submit']",
+                "button.btn"
+            ]
+            
+            login_clicked = False
+            for selector in login_button_selectors:
+                try:
+                    login_btn = await self.page.wait_for_selector(selector, timeout=3000)
+                    if login_btn:
+                        await login_btn.click()
+                        self.logger.info(f"Login button clicked (selector: {selector})")
+                        login_clicked = True
+                        break
+                except:
+                    continue
+            
+            if not login_clicked:
+                self.logger.error("Login button not found!")
+                return False
             
             # Wait for dashboard to load
             self.logger.info("Waiting for dashboard to load...")
