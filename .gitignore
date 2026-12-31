@@ -37,6 +37,7 @@ env/
 
 # Project specific
 config.json
+credentials.json
 accounts.json
 license.key
 *.log
