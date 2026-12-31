@@ -205,12 +205,12 @@ class PRSocialTaskBot:
             self.logger.info("=" * 70)
             self.logger.info("[WAIT] CAPTCHA REQUIRED - Please solve it now!")
             self.logger.info("=" * 70)
-            self.logger.info("Waiting 15 seconds for manual CAPTCHA solve...")
+            self.logger.info("Waiting 10 seconds for manual CAPTCHA solve...")
             self.logger.info("After solving, bot will click login button automatically")
             self.logger.info("=" * 70)
             
-            # Wait for user to solve CAPTCHA (increased to 15 seconds)
-            await asyncio.sleep(15)
+            # Wait for user to solve CAPTCHA (10 seconds)
+            await asyncio.sleep(10)
             
             # Click login button (try multiple selectors)
             self.logger.info("Clicking login button...")
@@ -240,9 +240,13 @@ class PRSocialTaskBot:
                 self.logger.error("Login button not found!")
                 return False
             
+            # Wait for CAPTCHA verification to process
+            self.logger.info("Waiting for CAPTCHA verification...")
+            await asyncio.sleep(5)
+            
             # Wait for dashboard to load
             self.logger.info("Waiting for dashboard to load...")
-            await self.page.wait_for_load_state("networkidle", timeout=30000)
+            await self.page.wait_for_load_state("domcontentloaded", timeout=60000)
             await asyncio.sleep(2)
             
             # Verify login success
