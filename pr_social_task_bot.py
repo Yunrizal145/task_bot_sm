@@ -303,31 +303,35 @@ class PRSocialTaskBot:
         """Detect task type: follow, like, or comment"""
         try:
             # Check for comment task (3 columns: Salin Komentar, Buka Postingan, Screenshot)
-            salin_button = await self.page.query_selector(
-                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')",
-                timeout=2000
-            )
-            
-            if salin_button:
-                self.logger.info("[NOTE] Detected: COMMENT task (3 columns)")
-                return "comment"
+            try:
+                salin_button = await self.page.wait_for_selector(
+                    "button:has-text('Salin Komentar'), button:has-text('Copy Comment')",
+                    timeout=2000
+                )
+                if salin_button:
+                    self.logger.info("[NOTE] Detected: COMMENT task (3 columns)")
+                    return "comment"
+            except:
+                pass
             
             # Check if it's follow or like (2 columns: Buka Profil/Postingan, Konfirmasi)
-            # Differentiate by checking URL or button text
-            buka_button = await self.page.query_selector(
-                "button:has-text('Buka Profil'), button:has-text('Buka Postingan'), a:has-text('Buka')",
-                timeout=2000
-            )
-            
-            if buka_button:
-                button_text = await buka_button.inner_text()
+            try:
+                buka_button = await self.page.wait_for_selector(
+                    "button:has-text('Buka Profil'), button:has-text('Buka Postingan'), a:has-text('Buka')",
+                    timeout=2000
+                )
                 
-                if "Postingan" in button_text or "Post" in button_text:
-                    self.logger.info("[LIKE]  Detected: LIKE task (2 columns)")
-                    return "like"
-                else:
-                    self.logger.info("[USER] Detected: FOLLOW task (2 columns)")
-                    return "follow"
+                if buka_button:
+                    button_text = await buka_button.inner_text()
+                    
+                    if "Postingan" in button_text or "Post" in button_text:
+                        self.logger.info("[LIKE]  Detected: LIKE task (2 columns)")
+                        return "like"
+                    else:
+                        self.logger.info("[USER] Detected: FOLLOW task (2 columns)")
+                        return "follow"
+            except:
+                pass
             
             # Default to follow if cannot detect
             self.logger.warning("[WARN]  Could not detect task type, defaulting to FOLLOW")
@@ -351,7 +355,7 @@ class PRSocialTaskBot:
                 
                 # Click "Mulai" button
                 try:
-                    mulai_button = await self.page.query_selector(
+                    mulai_button = await self.page.wait_for_selector(
                         "button:has-text('Mulai'), a:has-text('Mulai')",
                         timeout=5000
                     )
@@ -361,25 +365,27 @@ class PRSocialTaskBot:
                         await asyncio.sleep(2)
                         
                         # Check if we got the task or hit the slot limit
-                        error_msg = await self.page.query_selector(
-                            "text=Semua slot sudah terisi",
-                            timeout=3000
-                        )
-                        
-                        if error_msg:
-                            self.logger.warning("[FAIL] Slot already taken: 'Semua slot sudah terisi'")
-                            
-                            # Click "Tugas Berikutnya" to try next task
-                            next_button = await self.page.query_selector(
-                                "button:has-text('Tugas Berikutnya'), a:has-text('Tugas Berikutnya')",
+                        try:
+                            error_msg = await self.page.wait_for_selector(
+                                "text=Semua slot sudah terisi",
                                 timeout=3000
                             )
                             
-                            if next_button:
-                                await next_button.click()
-                                await asyncio.sleep(random.uniform(2, 3))
-                                continue
-                        else:
+                            if error_msg:
+                                self.logger.warning("[FAIL] Slot already taken: 'Semua slot sudah terisi'")
+                                
+                                # Click "Tugas Berikutnya" to try next task
+                                next_button = await self.page.wait_for_selector(
+                                    "button:has-text('Tugas Berikutnya'), a:has-text('Tugas Berikutnya')",
+                                    timeout=3000
+                                )
+                                
+                                if next_button:
+                                    await next_button.click()
+                                    await asyncio.sleep(random.uniform(2, 3))
+                                    continue
+                        except:
+                            # No error message found, means we claimed the task successfully!
                             self.logger.info("[OK] Task claimed successfully!")
                             
                             # Detect task type
