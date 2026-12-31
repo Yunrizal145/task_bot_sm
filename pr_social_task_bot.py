@@ -142,8 +142,8 @@ class PRSocialTaskBot:
                 self.logger.error("PR.Social credentials incomplete")
                 return False
             
-            self.logger.info(f"Navigating to PR.Social...")
-            await self.page.goto("https://pr.social/login", wait_until="networkidle", timeout=30000)
+            self.logger.info("Navigating to PR.Social...")
+            await self.page.goto("https://pr.social/login", wait_until="domcontentloaded", timeout=60000)
             await asyncio.sleep(2)
             
             # Fill credentials
