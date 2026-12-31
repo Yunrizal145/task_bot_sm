@@ -449,19 +449,27 @@ class PRSocialTaskBot:
             self.logger.info("[USER] Executing FOLLOW action...")
             
             # Look for direct link (panah serong / Buka Profil)
-            self.logger.info("Looking for direct link (arrow button/Buka Profil)...")
+            self.logger.info("Looking for direct link (Instagram URL)...")
             
-            # Playwright can listen for new page/tab opening
+            # Find all links and filter for instagram.com
+            all_links = await self.page.query_selector_all("a")
+            instagram_link = None
+            
+            for link in all_links:
+                href = await link.get_attribute('href')
+                if href and 'instagram.com' in href:
+                    instagram_link = link
+                    self.logger.info(f"Found Instagram link: {href}")
+                    break
+            
+            if not instagram_link:
+                self.logger.error("Could not find Instagram link!")
+                return False
+            
+            # Click direct link
             async with self.context.expect_page() as new_page_info:
-                link = await self.page.query_selector(
-                    "a[href*='instagram'], button:has-text('Buka Profil'), a:has-text('Buka'), a[target='_blank'], svg[data-icon='external-link']"
-                )
-                if link:
-                    await link.click()
-                    self.logger.info("Clicking direct link...")
-                else:
-                    self.logger.error("Could not find direct link")
-                    return False
+                await instagram_link.click()
+                self.logger.info("Clicked Instagram direct link...")
             
             instagram_page = await new_page_info.value
             await instagram_page.bring_to_front()
@@ -493,19 +501,28 @@ class PRSocialTaskBot:
         try:
             self.logger.info("[LIKE] Executing LIKE action...")
             
-            # Look for direct link (panah serong / Buka Postingan)
-            self.logger.info("Looking for direct link (arrow button/Buka Postingan)...")
+            # Look for direct link (Instagram URL)
+            self.logger.info("Looking for direct link (Instagram URL)...")
             
+            # Find all links and filter for instagram.com
+            all_links = await self.page.query_selector_all("a")
+            instagram_link = None
+            
+            for link in all_links:
+                href = await link.get_attribute('href')
+                if href and 'instagram.com' in href:
+                    instagram_link = link
+                    self.logger.info(f"Found Instagram link: {href}")
+                    break
+            
+            if not instagram_link:
+                self.logger.error("Could not find Instagram link!")
+                return False
+            
+            # Click direct link
             async with self.context.expect_page() as new_page_info:
-                link = await self.page.query_selector(
-                    "a[href*='instagram'], button:has-text('Buka Postingan'), a:has-text('Buka'), a[target='_blank']"
-                )
-                if link:
-                    await link.click()
-                    self.logger.info("Clicking direct link...")
-                else:
-                    self.logger.error("Could not find direct link")
-                    return False
+                await instagram_link.click()
+                self.logger.info("Clicked Instagram direct link...")
             
             instagram_page = await new_page_info.value
             await instagram_page.bring_to_front()
@@ -513,16 +530,31 @@ class PRSocialTaskBot:
             
             # Find and click like button
             try:
-                like_btn = await instagram_page.wait_for_selector(
-                    "button[aria-label*='Like'], svg[aria-label*='Like']",
-                    timeout=10000
-                )
+                # Try multiple selectors for like button
+                like_selectors = [
+                    "span:has(svg[aria-label='Like'])",
+                    "span:has(svg[aria-label='Suka'])",
+                    "button:has(svg[aria-label='Like'])",
+                    "button:has(svg[aria-label='Suka'])"
+                ]
+                
+                like_btn = None
+                for selector in like_selectors:
+                    try:
+                        like_btn = await instagram_page.wait_for_selector(selector, timeout=5000)
+                        if like_btn:
+                            break
+                    except:
+                        continue
+                
                 if like_btn:
                     await like_btn.click()
                     self.logger.info("[OK] Like button clicked!")
                     await asyncio.sleep(2)
+                else:
+                    self.logger.warning("[WARN] Like button not found or already liked")
             except:
-                self.logger.warning("[WARN] Like button not found or already liked")
+                self.logger.warning("[WARN] Like button not found")
             
             await instagram_page.close()
             self.logger.info("[OK] Like action completed!")
