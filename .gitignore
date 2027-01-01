@@ -42,3 +42,13 @@ accounts.json
 license.key
 *.log
 .DS_Store
+
+# Backup files
+*.backup
+pr_social_task_bot_updated.py
+
+# Archive
+archive/
+
+# Superpowers workspace
+.superpowers/

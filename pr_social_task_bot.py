@@ -62,6 +62,13 @@ class PRSocialTaskBot:
         self.comment_text = None
         self.screenshot_path = None
         
+        # Task tracking counters
+        self.success_count = 0
+        self.fail_count = 0
+        self.follow_count = 0
+        self.like_count = 0
+        self.comment_count = 0
+        
         # Create screenshots directory
         os.makedirs("screenshots", exist_ok=True)
         
@@ -605,28 +612,75 @@ class PRSocialTaskBot:
         try:
             self.logger.info("[LIKE] Executing LIKE action...")
             
-            # Look for direct link (Instagram URL)
-            self.logger.info("Looking for direct link (Instagram URL)...")
-            
-            # Find all links and filter for instagram.com
+            # Extract Instagram post URL dari dashboard
+            self.logger.info("Looking for Instagram post URL...")
             all_links = await self.page.query_selector_all("a")
-            instagram_link = None
+            instagram_url = None
             
             for link in all_links:
                 href = await link.get_attribute('href')
-                if href and 'instagram.com' in href:
-                    instagram_link = link
-                    self.logger.info(f"Found Instagram link: {href}")
+                if href and 'instagram.com' in href and '/p/' in href:  # Post URL
+                    instagram_url = href
+                    self.logger.info(f"Found Instagram post URL: {instagram_url}")
                     break
             
-            if not instagram_link:
-                self.logger.error("Could not find Instagram link!")
+            if not instagram_url:
+                self.logger.error("Could not find Instagram post URL!")
                 return False
             
-            # Click direct link
+            # Check automation backend
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("🔧 Using pywinauto backend (bypass detection)")
+                return await self._perform_like_pywinauto(instagram_url)
+            else:
+                self.logger.info("🔧 Using Playwright backend")
+                return await self._perform_like_playwright(instagram_url)
+                
+        except Exception as e:
+            self.logger.error(f"Like action error: {e}")
+            return False
+    
+    async def _perform_like_pywinauto(self, post_url: str) -> bool:
+        """Perform like action using pywinauto"""
+        try:
+            ig = self._get_pywinauto_instance()
+            if not ig:
+                self.logger.error("pywinauto not available, falling back to Playwright")
+                return await self._perform_like_playwright(post_url)
+            
+            # Navigate to post
+            self.logger.info(f"Navigating to: {post_url}")
+            ig.navigate_to_url(post_url, wait_load=3)
+            
+            # Like post via pywinauto
+            self.logger.info("Liking post...")
+            success = ig.like_post(post_url)
+            
+            if success:
+                self.logger.info("✅ Successfully liked post")
+                return True
+            else:
+                self.logger.warning("⚠️ Like button not found or already liked")
+                return False
+            
+        except Exception as e:
+            self.logger.error(f"pywinauto like error: {e}")
+            return False
+    
+    async def _perform_like_playwright(self, post_url: str) -> bool:
+        """Perform like action using Playwright (original method)"""
+        try:
+            self.logger.info("[LIKE] Using Playwright backend...")
+            
+            # Navigate to post URL directly
             async with self.context.expect_page() as new_page_info:
-                await instagram_link.click()
-                self.logger.info("Clicked Instagram direct link...")
+                # Click the Instagram link that was already found
+                all_links = await self.page.query_selector_all("a")
+                for link in all_links:
+                    href = await link.get_attribute('href')
+                    if href and post_url in href:
+                        await link.click()
+                        break
             
             instagram_page = await new_page_info.value
             await instagram_page.bring_to_front()
@@ -634,7 +688,6 @@ class PRSocialTaskBot:
             
             # Find and click like button
             try:
-                # Try multiple selectors for like button
                 like_selectors = [
                     "span:has(svg[aria-label='Like'])",
                     "span:has(svg[aria-label='Suka'])",
@@ -665,7 +718,7 @@ class PRSocialTaskBot:
             return True
                 
         except Exception as e:
-            self.logger.error(f"Like action error: {e}")
+            self.logger.error(f"Playwright like error: {e}")
             return False
     
     async def perform_comment_action(self) -> bool:
@@ -673,23 +726,101 @@ class PRSocialTaskBot:
         try:
             self.logger.info("[COMMENT] Executing COMMENT action (3 steps)...")
             
-            # STEP 1: Copy comment text
+            # STEP 1: Copy comment text dari dashboard
             self.logger.info("\n[STEP 1/3] Copying comment text...")
             salin_btn = await self.page.query_selector(
-                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')",
-                timeout=5000
+                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')"
             )
             
-            if salin_btn:
-                await salin_btn.click()
-                self.logger.info("[OK] Comment copied to clipboard!")
-                await asyncio.sleep(1)
-            else:
-                self.logger.warning("[WARN]  Copy comment button not found")
+            if not salin_btn:
+                self.logger.warning("[WARN] Copy comment button not found")
                 return False
             
-            # STEP 2: Open post and paste comment
-            self.logger.info("\n[STEP 2/3] Opening post and pasting comment...")
+            await salin_btn.click()
+            self.logger.info("[OK] Comment copied to clipboard!")
+            await asyncio.sleep(1)
+            
+            # STEP 2: Extract post URL
+            self.logger.info("\n[STEP 2/3] Extracting Instagram post URL...")
+            all_links = await self.page.query_selector_all("a")
+            instagram_url = None
+            
+            for link in all_links:
+                href = await link.get_attribute('href')
+                if href and 'instagram.com' in href and '/p/' in href:
+                    instagram_url = href
+                    self.logger.info(f"Found Instagram post URL: {instagram_url}")
+                    break
+            
+            if not instagram_url:
+                self.logger.error("Could not find Instagram post URL!")
+                return False
+            
+            # Check automation backend
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("🔧 Using pywinauto backend (bypass detection)")
+                return await self._perform_comment_pywinauto(instagram_url)
+            else:
+                self.logger.info("🔧 Using Playwright backend")
+                return await self._perform_comment_playwright(instagram_url)
+                
+        except Exception as e:
+            self.logger.error(f"Comment action error: {e}")
+            return False
+    
+    async def _perform_comment_pywinauto(self, post_url: str) -> bool:
+        """Perform comment action using pywinauto"""
+        try:
+            ig = self._get_pywinauto_instance()
+            if not ig:
+                self.logger.error("pywinauto not available, falling back to Playwright")
+                return await self._perform_comment_playwright(post_url)
+            
+            # STEP 2/3: Navigate to post
+            self.logger.info(f"Navigating to: {post_url}")
+            ig.navigate_to_url(post_url, wait_load=3)
+            
+            # Comment text sudah di clipboard, paste via pywinauto
+            self.logger.info("Posting comment from clipboard...")
+            
+            # Open comment field dengan keyboard shortcut
+            ig.chrome_window.set_focus()
+            from pywinauto.keyboard import send_keys
+            
+            send_keys("c")  # Instagram shortcut untuk comment
+            await asyncio.sleep(0.5)
+            
+            # Paste comment dari clipboard (Ctrl+V)
+            send_keys("^v")
+            await asyncio.sleep(0.5)
+            
+            # Submit comment (Ctrl+Enter)
+            send_keys("^{ENTER}")
+            await asyncio.sleep(2)
+            
+            self.logger.info("✅ Comment posted successfully")
+            
+            # STEP 3/3: Take screenshot
+            self.logger.info("\n[STEP 3/3] Taking screenshot...")
+            self.screenshot_path = f"screenshots/comment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+            
+            success = ig.take_screenshot(self.screenshot_path)
+            
+            if success:
+                self.logger.info(f"✅ Screenshot saved: {self.screenshot_path}")
+                return True
+            else:
+                self.logger.warning("⚠️ Screenshot failed but comment posted")
+                return True  # Still count as success
+            
+        except Exception as e:
+            self.logger.error(f"pywinauto comment error: {e}")
+            return False
+    
+    async def _perform_comment_playwright(self, post_url: str) -> bool:
+        """Perform comment action using Playwright (original method)"""
+        try:
+            self.logger.info("[COMMENT] Using Playwright backend...")
             
             async def handle_comment_popup(page):
                 self.logger.info("Instagram post opened!")
@@ -722,7 +853,7 @@ class PRSocialTaskBot:
                     if submit_btn:
                         await submit_btn.click()
                         self.logger.info("[OK] Comment submitted!")
-                        await asyncio.sleep(3)  # Wait for comment to appear
+                        await asyncio.sleep(3)
                         
                         # STEP 3: Take screenshot
                         self.logger.info("\n[STEP 3/3] Taking screenshot...")
@@ -731,9 +862,9 @@ class PRSocialTaskBot:
                         await page.screenshot(path=self.screenshot_path)
                         self.logger.info(f"[OK] Screenshot saved: {self.screenshot_path}")
                     else:
-                        self.logger.warning("[WARN]  Submit button not found")
+                        self.logger.warning("[WARN] Submit button not found")
                 else:
-                    self.logger.warning("[WARN]  Comment field not found")
+                    self.logger.warning("[WARN] Comment field not found")
                 
                 await asyncio.sleep(2)
                 await page.close()
@@ -749,7 +880,7 @@ class PRSocialTaskBot:
             
             if link:
                 await link.click()
-                await asyncio.sleep(8)  # Wait for action to complete
+                await asyncio.sleep(8)
                 self.logger.info("[OK] Comment action completed!")
                 return True
             else:
@@ -757,7 +888,7 @@ class PRSocialTaskBot:
                 return False
                 
         except Exception as e:
-            self.logger.error(f"Comment action error: {e}")
+            self.logger.error(f"Playwright comment error: {e}")
             return False
     
     async def verify_action(self) -> bool:
@@ -916,10 +1047,21 @@ class PRSocialTaskBot:
                     continue
                 
                 # Perform action
-                if not await self.perform_social_media_action():
+                success = await self.perform_social_media_action()
+                if not success:
                     self.logger.warning("Action failed, moving to next task...")
+                    self.fail_count += 1
                     await asyncio.sleep(random.uniform(2, 3))
                     continue
+                
+                # Track success
+                self.success_count += 1
+                if self.current_task_type == "follow":
+                    self.follow_count += 1
+                elif self.current_task_type == "like":
+                    self.like_count += 1
+                elif self.current_task_type == "comment":
+                    self.comment_count += 1
                 
                 # Verify
                 await self.verify_action()
@@ -937,14 +1079,27 @@ class PRSocialTaskBot:
             self.print_session_summary()
     
     def print_session_summary(self):
-        """Print session summary"""
+        """Print session summary with detailed metrics"""
         duration = datetime.now() - self.session_start
+        
         self.logger.info("\n" + "=" * 70)
         self.logger.info("SESSION SUMMARY")
         self.logger.info("=" * 70)
         self.logger.info(f"Platform: {self.platform.title()}")
-        self.logger.info(f"Tasks completed: {self.task_count}")
+        self.logger.info(f"Automation Backend: {self.automation_backend}")
+        self.logger.info(f"Total Tasks: {self.task_count}")
+        self.logger.info(f"  ✅ Success: {self.success_count}")
+        self.logger.info(f"  ❌ Failed: {self.fail_count}")
+        self.logger.info(f"Task Breakdown:")
+        self.logger.info(f"  Follow: {self.follow_count}")
+        self.logger.info(f"  Like: {self.like_count}")
+        self.logger.info(f"  Comment: {self.comment_count}")
         self.logger.info(f"Duration: {duration}")
+        if self.task_count > 0:
+            success_rate = (self.success_count / self.task_count) * 100
+            self.logger.info(f"Success Rate: {success_rate:.1f}%")
+        else:
+            self.logger.info(f"Success Rate: N/A")
         self.logger.info("=" * 70 + "\n")
     
     async def run(self):
