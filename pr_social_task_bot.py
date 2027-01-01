@@ -62,6 +62,13 @@ class PRSocialTaskBot:
         self.comment_text = None
         self.screenshot_path = None
         
+        # Task tracking counters
+        self.success_count = 0
+        self.fail_count = 0
+        self.follow_count = 0
+        self.like_count = 0
+        self.comment_count = 0
+        
         # Create screenshots directory
         os.makedirs("screenshots", exist_ok=True)
         
@@ -1040,10 +1047,21 @@ class PRSocialTaskBot:
                     continue
                 
                 # Perform action
-                if not await self.perform_social_media_action():
+                success = await self.perform_social_media_action()
+                if not success:
                     self.logger.warning("Action failed, moving to next task...")
+                    self.fail_count += 1
                     await asyncio.sleep(random.uniform(2, 3))
                     continue
+                
+                # Track success
+                self.success_count += 1
+                if self.current_task_type == "follow":
+                    self.follow_count += 1
+                elif self.current_task_type == "like":
+                    self.like_count += 1
+                elif self.current_task_type == "comment":
+                    self.comment_count += 1
                 
                 # Verify
                 await self.verify_action()
@@ -1061,14 +1079,27 @@ class PRSocialTaskBot:
             self.print_session_summary()
     
     def print_session_summary(self):
-        """Print session summary"""
+        """Print session summary with detailed metrics"""
         duration = datetime.now() - self.session_start
+        
         self.logger.info("\n" + "=" * 70)
         self.logger.info("SESSION SUMMARY")
         self.logger.info("=" * 70)
         self.logger.info(f"Platform: {self.platform.title()}")
-        self.logger.info(f"Tasks completed: {self.task_count}")
+        self.logger.info(f"Automation Backend: {self.automation_backend}")
+        self.logger.info(f"Total Tasks: {self.task_count}")
+        self.logger.info(f"  ✅ Success: {self.success_count}")
+        self.logger.info(f"  ❌ Failed: {self.fail_count}")
+        self.logger.info(f"Task Breakdown:")
+        self.logger.info(f"  Follow: {self.follow_count}")
+        self.logger.info(f"  Like: {self.like_count}")
+        self.logger.info(f"  Comment: {self.comment_count}")
         self.logger.info(f"Duration: {duration}")
+        if self.task_count > 0:
+            success_rate = (self.success_count / self.task_count) * 100
+            self.logger.info(f"Success Rate: {success_rate:.1f}%")
+        else:
+            self.logger.info(f"Success Rate: N/A")
         self.logger.info("=" * 70 + "\n")
     
     async def run(self):
