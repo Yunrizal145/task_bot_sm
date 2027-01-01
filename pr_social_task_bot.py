@@ -15,7 +15,8 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 class PRSocialTaskBot:
     """PR.Social task automation bot"""
     
-    def __init__(self, platform: str, browser_mode: str = 'existing', browser_port: int = 9223):
+    def __init__(self, platform: str, browser_mode: str = 'existing', browser_port: int = 9223,
+                 automation_backend: str = 'auto', use_pywinauto: bool = False):
         """
         Initialize bot
         
@@ -23,6 +24,8 @@ class PRSocialTaskBot:
             platform: 'instagram', 'twitter', 'youtube', 'tiktok'
             browser_mode: 'existing' atau 'new'
             browser_port: port untuk existing browser (default 9223)
+            automation_backend: 'auto', 'playwright', atau 'pywinauto' (Instagram actions)
+            use_pywinauto: Shorthand untuk use pywinauto pada Instagram actions
         """
         self.platform = platform
         self.browser_mode = browser_mode
@@ -31,6 +34,21 @@ class PRSocialTaskBot:
         self.context = None
         self.page = None
         self.playwright = None
+        
+        # Automation backend untuk Instagram actions
+        import sys
+        self.automation_backend = automation_backend
+        if use_pywinauto:
+            self.automation_backend = 'pywinauto'
+        elif automation_backend == 'auto':
+            # Auto-detect: Instagram + Windows → pywinauto
+            if platform == 'instagram' and sys.platform == 'win32':
+                self.automation_backend = 'pywinauto'
+            else:
+                self.automation_backend = 'playwright'
+        
+        self.ig_pywinauto = None  # InstagramPywinauto instance (lazy init)
+        self.current_instagram_url = None  # Track current Instagram URL for pywinauto
         
         self.logger = self._setup_logger()
         self.credentials_file = "config.json"
@@ -46,6 +64,8 @@ class PRSocialTaskBot:
         
         # Create screenshots directory
         os.makedirs("screenshots", exist_ok=True)
+        
+        self.logger.info(f"Bot initialized: platform={platform}, automation_backend={self.automation_backend}")
         
     def _setup_logger(self) -> logging.Logger:
         """Setup logger"""
@@ -82,6 +102,25 @@ class PRSocialTaskBot:
         logger.addHandler(ch)
         
         return logger
+    
+    def _get_pywinauto_instance(self):
+        """Lazy initialize InstagramPywinauto"""
+        if self.ig_pywinauto is None:
+            try:
+                from modules.instagram_pywinauto import InstagramPywinauto
+                self.ig_pywinauto = InstagramPywinauto()
+                
+                # Connect to Chrome
+                if not self.ig_pywinauto.connect_to_chrome():
+                    self.logger.error("Failed to connect to Chrome for pywinauto")
+                    return None
+                
+                self.logger.info("✅ InstagramPywinauto initialized and connected")
+            except Exception as e:
+                self.logger.error(f"Failed to initialize pywinauto: {e}")
+                return None
+        
+        return self.ig_pywinauto
     
     def _load_credentials(self) -> dict:
         """Load PR.Social credentials from config.json"""
@@ -445,6 +484,71 @@ class PRSocialTaskBot:
     
     async def perform_follow_action(self) -> bool:
         """Perform Follow action"""
+        try:
+            self.logger.info("[USER] Executing FOLLOW action...")
+            
+            # Extract Instagram URL dari dashboard
+            self.logger.info("Looking for Instagram profile URL...")
+            all_links = await self.page.query_selector_all("a")
+            instagram_url = None
+            
+            for link in all_links:
+                href = await link.get_attribute('href')
+                if href and 'instagram.com' in href and '/p/' not in href:  # Profile, bukan post
+                    instagram_url = href
+                    self.logger.info(f"Found Instagram profile URL: {instagram_url}")
+                    break
+            
+            if not instagram_url:
+                self.logger.error("Could not find Instagram profile URL!")
+                return False
+            
+            # Check automation backend
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("🔧 Using pywinauto backend (bypass detection)")
+                return await self._perform_follow_pywinauto(instagram_url)
+            else:
+                self.logger.info("🔧 Using Playwright backend")
+                return await self._perform_follow_playwright(instagram_url)
+                
+        except Exception as e:
+            self.logger.error(f"Follow action error: {e}")
+            return False
+    
+    async def _perform_follow_pywinauto(self, profile_url: str) -> bool:
+        """Perform follow action using pywinauto"""
+        try:
+            ig = self._get_pywinauto_instance()
+            if not ig:
+                self.logger.error("pywinauto not available, falling back to Playwright")
+                return await self._perform_follow_playwright(profile_url)
+            
+            # Navigate to profile
+            self.logger.info(f"Navigating to: {profile_url}")
+            ig.navigate_to_url(profile_url, wait_load=3)
+            
+            # Extract username dari URL
+            import re
+            username_match = re.search(r'instagram\.com/([^/]+)', profile_url)
+            username = username_match.group(1) if username_match else "user"
+            
+            # Follow user via pywinauto
+            self.logger.info(f"Following @{username}...")
+            success = ig.follow_user(username)
+            
+            if success:
+                self.logger.info(f"✅ Successfully followed @{username}")
+                return True
+            else:
+                self.logger.warning(f"⚠️ Follow button not found or already following")
+                return False
+            
+        except Exception as e:
+            self.logger.error(f"pywinauto follow error: {e}")
+            return False
+    
+    async def _perform_follow_playwright(self, profile_url: str) -> bool:
+        """Perform follow action using Playwright (original method)"""
         try:
             self.logger.info("[USER] Executing FOLLOW action...")
             
