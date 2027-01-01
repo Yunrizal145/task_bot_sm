@@ -90,26 +90,80 @@ class PRSocialBotHybrid:
             logger.error(f"Setup error: {e}")
             return False
     
-    async def login_pr_social(self) -> bool:
-        """Login to PR.Social"""
+    async def login_pr_social(self, email: str, password: str) -> bool:
+        """Login to PR.Social with FAST auto-login (bypass captcha delay)"""
         try:
-            logger.info("Navigating to PR.Social...")
-            await self.page.goto("https://pr.social/dashboard", timeout=60000)
-            await asyncio.sleep(3)
+            logger.info("Navigating to PR.Social login...")
+            await self.page.goto("https://pr.social/login", timeout=30000)
             
-            # Check if need login
-            current_url = self.page.url
-            if "login" in current_url:
-                logger.info("Need to login - please login manually in Chromium window")
-                logger.info("Waiting for login...")
-                
-                # Wait for dashboard
-                await self.page.wait_for_url("**/dashboard**", timeout=120000)
-                logger.info("✅ Logged in!")
+            logger.info("⚡ FAST LOGIN - Racing against captcha (5 second window)...")
+            
+            # SPEED IS CRITICAL - Must complete within 5 seconds before captcha loads
+            
+            # Fill email (immediately, no wait)
+            email_input = await self.page.query_selector("input[type='email'], input[name='email']")
+            if email_input:
+                await email_input.fill(email)
+                logger.info("✅ Email filled")
             else:
-                logger.info("✅ Already logged in!")
+                logger.error("Email input not found!")
+                return False
             
-            return True
+            # Fill password (immediately)
+            password_input = await self.page.query_selector("input[type='password'], input[name='password']")
+            if password_input:
+                await password_input.fill(password)
+                logger.info("✅ Password filled")
+            else:
+                logger.error("Password input not found!")
+                return False
+            
+            # Click login button IMMEDIATELY (no sleep)
+            login_selectors = [
+                "button[type='submit']",
+                "button:has-text('Masuk')",
+                "button:has-text('Login')",
+                "input[type='submit']"
+            ]
+            
+            login_clicked = False
+            for selector in login_selectors:
+                try:
+                    button = await self.page.query_selector(selector)
+                    if button:
+                        await button.click()
+                        logger.info("✅ Login button clicked - racing captcha...")
+                        login_clicked = True
+                        break
+                except:
+                    continue
+            
+            if not login_clicked:
+                logger.error("Login button not found!")
+                return False
+            
+            # Wait for navigation (either success or captcha)
+            try:
+                await self.page.wait_for_url("**/dashboard**", timeout=10000)
+                logger.info("✅ Login successful - beat the captcha!")
+                return True
+            except:
+                # Check if still on login page (captcha might have appeared)
+                current_url = self.page.url
+                if "login" in current_url:
+                    logger.warning("⚠️ Still on login page - captcha might have appeared")
+                    logger.info("Waiting a bit more for manual captcha solve...")
+                    
+                    try:
+                        await self.page.wait_for_url("**/dashboard**", timeout=30000)
+                        logger.info("✅ Login successful after captcha!")
+                        return True
+                    except:
+                        logger.error("❌ Login failed - captcha blocking")
+                        return False
+                else:
+                    logger.info("✅ Login successful!")
+                    return True
             
         except Exception as e:
             logger.error(f"Login error: {e}")
@@ -412,7 +466,18 @@ async def main():
             print("❌ Setup failed")
             return
         
-        if not await bot.login_pr_social():
+        # Get PR.Social credentials
+        print("\n📧 PR.Social Login Credentials:")
+        email = input("Email: ").strip()
+        password = input("Password: ").strip()
+        
+        if not email or not password:
+            print("❌ Email and password required!")
+            return
+        
+        print("\n⚡ Starting FAST auto-login (racing against captcha)...\n")
+        
+        if not await bot.login_pr_social(email, password):
             print("❌ Login failed")
             return
         
