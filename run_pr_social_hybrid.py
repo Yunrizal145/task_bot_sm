@@ -114,7 +114,7 @@ class PRSocialBotHybrid:
             return False
     
     async def login_pr_social(self, email: str = None, password: str = None) -> bool:
-        """Login to PR.Social with FAST auto-login (bypass captcha delay)"""
+        """Login to PR.Social with FASTEST auto-login (3 second burst - beat captcha)"""
         try:
             # Try load from config.json if not provided
             if not email or not password:
@@ -127,15 +127,21 @@ class PRSocialBotHybrid:
                     logger.error("No credentials provided and config.json not found!")
                     return False
             
-            logger.info("Navigating to PR.Social login...")
-            await self.page.goto("https://pr.social/login", timeout=30000)
-            await asyncio.sleep(1)
+            logger.info("🚀 ULTRA-FAST LOGIN STRATEGY (beat 5s captcha window)...")
             
-            logger.info("⚡ FAST LOGIN - Racing against captcha (5 second window)...")
+            # Step 1: Navigate to login page
+            logger.info("Step 1: Navigating to PR.Social login page...")
+            await self.page.goto("https://pr.social/login", timeout=30000, wait_until="domcontentloaded")
             
-            # SPEED IS CRITICAL - Must complete within 5 seconds before captcha loads
+            # Step 2: Refresh page untuk clean state
+            logger.info("Step 2: Refreshing page (clean state)...")
+            await self.page.reload(wait_until="domcontentloaded", timeout=10000)
+            await asyncio.sleep(0.5)  # Brief wait for DOM ready
             
-            # Fill email/username field (multiple selectors untuk handle berbagai label)
+            logger.info("⚡ BURST PHASE (3 seconds to complete all fields)...")
+            burst_start = time.time()
+            
+            # Step 3: Fill email IMMEDIATELY
             email_selectors = [
                 "input[type='email']",
                 "input[name='email']",
@@ -152,8 +158,9 @@ class PRSocialBotHybrid:
                 try:
                     email_input = await self.page.query_selector(selector)
                     if email_input:
-                        await email_input.fill(email)
-                        logger.info("✅ Email filled")
+                        await email_input.click()  # Focus input
+                        await email_input.type(email, delay=10)  # Type with minimal delay
+                        logger.info(f"✅ Email filled ({(time.time()-burst_start):.1f}s)")
                         email_filled = True
                         break
                 except:
@@ -162,11 +169,11 @@ class PRSocialBotHybrid:
             if not email_filled:
                 # Fallback: find by label text
                 try:
-                    # Cari input yang dekat dengan label "Email atau nama di situs" atau "Masuk"
                     all_inputs = await self.page.query_selector_all("input[type='text'], input:not([type])")
                     if all_inputs and len(all_inputs) > 0:
-                        await all_inputs[0].fill(email)
-                        logger.info("✅ Email filled (fallback: first text input)")
+                        await all_inputs[0].click()
+                        await all_inputs[0].type(email, delay=10)
+                        logger.info(f"✅ Email filled - fallback ({(time.time()-burst_start):.1f}s)")
                         email_filled = True
                 except:
                     pass
@@ -175,7 +182,7 @@ class PRSocialBotHybrid:
                 logger.error("Email input not found!")
                 return False
             
-            # Fill password field
+            # Step 4: Fill password IMMEDIATELY (no sleep between)
             password_selectors = [
                 "input[type='password']",
                 "input[name='password']",
@@ -191,8 +198,9 @@ class PRSocialBotHybrid:
                 try:
                     password_input = await self.page.query_selector(selector)
                     if password_input:
-                        await password_input.fill(password)
-                        logger.info("✅ Password filled")
+                        await password_input.click()  # Focus input
+                        await password_input.type(password, delay=10)  # Type with minimal delay
+                        logger.info(f"✅ Password filled ({(time.time()-burst_start):.1f}s)")
                         password_filled = True
                         break
                 except:
@@ -202,15 +210,16 @@ class PRSocialBotHybrid:
                 logger.error("Password input not found!")
                 return False
             
-            # Click login button IMMEDIATELY (no sleep)
+            # Step 5: Click login button IMMEDIATELY (no delays!)
             login_selectors = [
                 "button[type='submit']",
                 "button:has-text('Masuk')",
-                "button:has-text('Login')",
                 "button:has-text('Sign in')",
+                "button:has-text('Login')",
                 "button:has-text('Log in')",
                 "input[type='submit']",
-                "button[type='button']:has-text('Masuk')"
+                "button[type='button']:has-text('Masuk')",
+                "button:has-text('Sign In')"
             ]
             
             login_clicked = False
@@ -219,7 +228,8 @@ class PRSocialBotHybrid:
                     button = await self.page.query_selector(selector)
                     if button:
                         await button.click()
-                        logger.info("✅ Login button clicked - racing captcha...")
+                        burst_elapsed = time.time() - burst_start
+                        logger.info(f"✅ Sign in clicked ({burst_elapsed:.1f}s - BEAT CAPTCHA!) 🎯")
                         login_clicked = True
                         break
                 except:
@@ -229,7 +239,8 @@ class PRSocialBotHybrid:
                 # Fallback: press Enter on password field
                 try:
                     await self.page.keyboard.press("Enter")
-                    logger.info("✅ Pressed Enter to submit - racing captcha...")
+                    burst_elapsed = time.time() - burst_start
+                    logger.info(f"✅ Pressed Enter to submit ({burst_elapsed:.1f}s - BEAT CAPTCHA!) 🎯")
                     login_clicked = True
                 except:
                     pass
@@ -238,27 +249,28 @@ class PRSocialBotHybrid:
                 logger.error("Login button not found!")
                 return False
             
-            # Wait for navigation (either success or captcha)
+            # Step 6: Wait for navigation to dashboard
+            logger.info("⏳ Waiting for dashboard navigation...")
             try:
-                await self.page.wait_for_url("**/dashboard**", timeout=10000)
-                logger.info("✅ Login successful - beat the captcha!")
+                await self.page.wait_for_url("**/dashboard**", timeout=15000)
+                logger.info("✅ Login successful - beat the captcha! 🎉")
                 return True
             except:
-                # Check if still on login page (captcha might have appeared)
+                # Check if still on login page
                 current_url = self.page.url
                 if "login" in current_url:
                     logger.warning("⚠️ Still on login page - captcha might have appeared")
-                    logger.info("Waiting a bit more for manual captcha solve...")
+                    logger.info("⏳ Waiting for manual captcha solve (30 seconds)...")
                     
                     try:
                         await self.page.wait_for_url("**/dashboard**", timeout=30000)
-                        logger.info("✅ Login successful after captcha!")
+                        logger.info("✅ Login successful after manual captcha! 🎉")
                         return True
                     except:
                         logger.error("❌ Login failed - captcha blocking")
                         return False
                 else:
-                    logger.info("✅ Login successful!")
+                    logger.info("✅ Login successful! 🎉")
                     return True
             
         except Exception as e:
