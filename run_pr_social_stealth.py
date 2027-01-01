@@ -1,8 +1,8 @@
 """
 PR.Social Bot - Stealth Mode (Full Automation + Bypass Detection)
-- Playwright with stealth plugin to hide automation flags
+- Playwright with manual stealth techniques
 - Full automation (no manual steps)
-- Bypass captcha detection with stealth techniques
+- Bypass captcha detection with custom scripts
 """
 import asyncio
 import time
@@ -11,7 +11,6 @@ import json
 import os
 from datetime import datetime
 from playwright.async_api import async_playwright, Browser, Page
-from playwright_stealth import stealth_async
 from modules.instagram_pywinauto import InstagramPywinauto
 
 logging.basicConfig(
@@ -132,19 +131,20 @@ class PRSocialBotStealth:
             # Create page
             self.page = await self.context.new_page()
             
-            # Apply STEALTH to page
-            logger.info("Applying stealth plugin...")
-            await stealth_async(self.page)
-            
-            # Override navigator.webdriver
+            # Apply STEALTH scripts manually (comprehensive anti-detection)
+            logger.info("Applying stealth scripts...")
             await self.page.add_init_script("""
+                // Remove webdriver flag
                 Object.defineProperty(navigator, 'webdriver', {
                     get: () => undefined
                 });
                 
                 // Override Chrome object
                 window.chrome = {
-                    runtime: {}
+                    runtime: {},
+                    loadTimes: function() {},
+                    csi: function() {},
+                    app: {}
                 };
                 
                 // Override permissions
@@ -155,15 +155,99 @@ class PRSocialBotStealth:
                         originalQuery(parameters)
                 );
                 
-                // Override plugins
+                // Override plugins to avoid headless detection
                 Object.defineProperty(navigator, 'plugins', {
-                    get: () => [1, 2, 3, 4, 5]
+                    get: () => [
+                        {
+                            0: {type: "application/x-google-chrome-pdf", suffixes: "pdf", description: "Portable Document Format"},
+                            description: "Portable Document Format",
+                            filename: "internal-pdf-viewer",
+                            length: 1,
+                            name: "Chrome PDF Plugin"
+                        },
+                        {
+                            0: {type: "application/pdf", suffixes: "pdf", description: ""},
+                            description: "",
+                            filename: "mhjfbmdgcfjbbpaeojofohoefgiehjai",
+                            length: 1,
+                            name: "Chrome PDF Viewer"
+                        },
+                        {
+                            0: {type: "application/x-nacl", suffixes: "", description: "Native Client Executable"},
+                            1: {type: "application/x-pnacl", suffixes: "", description: "Portable Native Client Executable"},
+                            description: "",
+                            filename: "internal-nacl-plugin",
+                            length: 2,
+                            name: "Native Client"
+                        }
+                    ]
                 });
                 
                 // Override languages
                 Object.defineProperty(navigator, 'languages', {
                     get: () => ['en-US', 'en']
                 });
+                
+                // Override connection
+                Object.defineProperty(navigator, 'connection', {
+                    get: () => ({
+                        effectiveType: '4g',
+                        rtt: 50,
+                        downlink: 10,
+                        saveData: false
+                    })
+                });
+                
+                // Override hardwareConcurrency
+                Object.defineProperty(navigator, 'hardwareConcurrency', {
+                    get: () => 8
+                });
+                
+                // Override deviceMemory
+                Object.defineProperty(navigator, 'deviceMemory', {
+                    get: () => 8
+                });
+                
+                // Override platform
+                Object.defineProperty(navigator, 'platform', {
+                    get: () => 'Win32'
+                });
+                
+                // Override vendor
+                Object.defineProperty(navigator, 'vendor', {
+                    get: () => 'Google Inc.'
+                });
+                
+                // Override maxTouchPoints
+                Object.defineProperty(navigator, 'maxTouchPoints', {
+                    get: () => 0
+                });
+                
+                // Mock chrome runtime
+                if (!window.chrome) {
+                    window.chrome = {};
+                }
+                if (!window.chrome.runtime) {
+                    window.chrome.runtime = {
+                        connect: () => {},
+                        sendMessage: () => {}
+                    };
+                }
+                
+                // Override toString to avoid detection
+                const originalToString = Function.prototype.toString;
+                Function.prototype.toString = function() {
+                    if (this === window.navigator.permissions.query) {
+                        return 'function query() { [native code] }';
+                    }
+                    return originalToString.call(this);
+                };
+                
+                // Hide automation
+                delete navigator.__proto__.webdriver;
+                
+                // Console log hiding
+                console.debug = () => {};
             """)
             
             logger.info("✅ Stealth mode activated!")
