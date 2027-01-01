@@ -51,29 +51,51 @@ pip install -r requirements.txt
 
 ## 🎮 Cara Menggunakan
 
-### Option 1: PR.Social Dashboard Bot (Fully Automated)
+### 🚀 Option 1: Instagram Auto-Execute (RECOMMENDED - Simplest)
+
+```bash
+python run_instagram_auto.py
+```
+
+**Fitur:**
+- ✅ Langsung jalankan tanpa interactive menu
+- ✅ Auto-detect pywinauto backend (Windows)
+- ✅ Connect ke existing Chrome session (no OTP needed)
+- ✅ Auto-claim dan execute microtasks dari PR.Social dashboard
+- ✅ Session summary dengan metrics lengkap
+
+**Workflow:**
+1. Chrome sudah berjalan dengan Instagram logged in
+2. PR.Social dashboard terbuka di browser
+3. Run script → bot langsung claim → execute → verify
+
+---
+
+### Option 2: PR.Social Dashboard Bot (Interactive - Full Control)
 
 ```bash
 python run_pr_social_bot.py
 ```
 
-**Features:**
-- Auto-claim microtasks dari PR.Social dashboard
-- Support 3 Instagram task types: Follow, Like, Comment
-- Automatic verification setelah task complete
-- Session summary dengan metrics lengkap
+**Fitur:**
+- Interactive menu untuk pilih platform
+- Pilih Chrome instance atau port manual
+- Support multi-platform (Instagram, Twitter, YouTube, TikTok)
+- Confirm configuration sebelum eksekusi
 
-### Option 2: Standalone Instagram Bot (Interactive)
+---
+
+### Option 3: Standalone Instagram Bot (Manual Input)
 
 ```bash
 python run_instagram_pywinauto.py
 ```
 
-**Features:**
+**Fitur:**
 - Interactive menu untuk pilih action (Follow, Like, Comment, DM)
+- Manual input URLs/usernames
 - Built-in rate limiting
 - No dashboard dependency
-- Manual input URLs/usernames
 
 ---
 
