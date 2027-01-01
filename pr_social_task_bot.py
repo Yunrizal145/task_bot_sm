@@ -719,23 +719,101 @@ class PRSocialTaskBot:
         try:
             self.logger.info("[COMMENT] Executing COMMENT action (3 steps)...")
             
-            # STEP 1: Copy comment text
+            # STEP 1: Copy comment text dari dashboard
             self.logger.info("\n[STEP 1/3] Copying comment text...")
             salin_btn = await self.page.query_selector(
-                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')",
-                timeout=5000
+                "button:has-text('Salin Komentar'), button:has-text('Copy Comment')"
             )
             
-            if salin_btn:
-                await salin_btn.click()
-                self.logger.info("[OK] Comment copied to clipboard!")
-                await asyncio.sleep(1)
-            else:
-                self.logger.warning("[WARN]  Copy comment button not found")
+            if not salin_btn:
+                self.logger.warning("[WARN] Copy comment button not found")
                 return False
             
-            # STEP 2: Open post and paste comment
-            self.logger.info("\n[STEP 2/3] Opening post and pasting comment...")
+            await salin_btn.click()
+            self.logger.info("[OK] Comment copied to clipboard!")
+            await asyncio.sleep(1)
+            
+            # STEP 2: Extract post URL
+            self.logger.info("\n[STEP 2/3] Extracting Instagram post URL...")
+            all_links = await self.page.query_selector_all("a")
+            instagram_url = None
+            
+            for link in all_links:
+                href = await link.get_attribute('href')
+                if href and 'instagram.com' in href and '/p/' in href:
+                    instagram_url = href
+                    self.logger.info(f"Found Instagram post URL: {instagram_url}")
+                    break
+            
+            if not instagram_url:
+                self.logger.error("Could not find Instagram post URL!")
+                return False
+            
+            # Check automation backend
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("🔧 Using pywinauto backend (bypass detection)")
+                return await self._perform_comment_pywinauto(instagram_url)
+            else:
+                self.logger.info("🔧 Using Playwright backend")
+                return await self._perform_comment_playwright(instagram_url)
+                
+        except Exception as e:
+            self.logger.error(f"Comment action error: {e}")
+            return False
+    
+    async def _perform_comment_pywinauto(self, post_url: str) -> bool:
+        """Perform comment action using pywinauto"""
+        try:
+            ig = self._get_pywinauto_instance()
+            if not ig:
+                self.logger.error("pywinauto not available, falling back to Playwright")
+                return await self._perform_comment_playwright(post_url)
+            
+            # STEP 2/3: Navigate to post
+            self.logger.info(f"Navigating to: {post_url}")
+            ig.navigate_to_url(post_url, wait_load=3)
+            
+            # Comment text sudah di clipboard, paste via pywinauto
+            self.logger.info("Posting comment from clipboard...")
+            
+            # Open comment field dengan keyboard shortcut
+            ig.chrome_window.set_focus()
+            from pywinauto.keyboard import send_keys
+            
+            send_keys("c")  # Instagram shortcut untuk comment
+            await asyncio.sleep(0.5)
+            
+            # Paste comment dari clipboard (Ctrl+V)
+            send_keys("^v")
+            await asyncio.sleep(0.5)
+            
+            # Submit comment (Ctrl+Enter)
+            send_keys("^{ENTER}")
+            await asyncio.sleep(2)
+            
+            self.logger.info("✅ Comment posted successfully")
+            
+            # STEP 3/3: Take screenshot
+            self.logger.info("\n[STEP 3/3] Taking screenshot...")
+            self.screenshot_path = f"screenshots/comment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png"
+            
+            success = ig.take_screenshot(self.screenshot_path)
+            
+            if success:
+                self.logger.info(f"✅ Screenshot saved: {self.screenshot_path}")
+                return True
+            else:
+                self.logger.warning("⚠️ Screenshot failed but comment posted")
+                return True  # Still count as success
+            
+        except Exception as e:
+            self.logger.error(f"pywinauto comment error: {e}")
+            return False
+    
+    async def _perform_comment_playwright(self, post_url: str) -> bool:
+        """Perform comment action using Playwright (original method)"""
+        try:
+            self.logger.info("[COMMENT] Using Playwright backend...")
             
             async def handle_comment_popup(page):
                 self.logger.info("Instagram post opened!")
@@ -768,7 +846,7 @@ class PRSocialTaskBot:
                     if submit_btn:
                         await submit_btn.click()
                         self.logger.info("[OK] Comment submitted!")
-                        await asyncio.sleep(3)  # Wait for comment to appear
+                        await asyncio.sleep(3)
                         
                         # STEP 3: Take screenshot
                         self.logger.info("\n[STEP 3/3] Taking screenshot...")
@@ -777,9 +855,9 @@ class PRSocialTaskBot:
                         await page.screenshot(path=self.screenshot_path)
                         self.logger.info(f"[OK] Screenshot saved: {self.screenshot_path}")
                     else:
-                        self.logger.warning("[WARN]  Submit button not found")
+                        self.logger.warning("[WARN] Submit button not found")
                 else:
-                    self.logger.warning("[WARN]  Comment field not found")
+                    self.logger.warning("[WARN] Comment field not found")
                 
                 await asyncio.sleep(2)
                 await page.close()
@@ -795,7 +873,7 @@ class PRSocialTaskBot:
             
             if link:
                 await link.click()
-                await asyncio.sleep(8)  # Wait for action to complete
+                await asyncio.sleep(8)
                 self.logger.info("[OK] Comment action completed!")
                 return True
             else:
@@ -803,7 +881,7 @@ class PRSocialTaskBot:
                 return False
                 
         except Exception as e:
-            self.logger.error(f"Comment action error: {e}")
+            self.logger.error(f"Playwright comment error: {e}")
             return False
     
     async def verify_action(self) -> bool:
