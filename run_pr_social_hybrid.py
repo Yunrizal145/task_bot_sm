@@ -6,6 +6,8 @@ PR.Social Bot - Hybrid Mode (Proper Implementation)
 import asyncio
 import time
 import logging
+import json
+import os
 from datetime import datetime
 from playwright.async_api import async_playwright, Browser, Page
 from modules.instagram_pywinauto import InstagramPywinauto
@@ -35,6 +37,27 @@ class PRSocialBotHybrid:
         
         self.current_task_type = None
         self.screenshot_path = None
+        self.config_file = "config.json"
+    
+    def load_credentials(self):
+        """Load PR.Social credentials from config.json"""
+        if not os.path.exists(self.config_file):
+            logger.warning(f"{self.config_file} not found")
+            return None
+        
+        try:
+            with open(self.config_file) as f:
+                config = json.load(f)
+            
+            pr_social = config.get('pr_social')
+            if not pr_social:
+                logger.warning("pr_social key not found in config.json")
+                return None
+            
+            return pr_social
+        except Exception as e:
+            logger.error(f"Error loading config: {e}")
+            return None
     
     async def setup(self) -> bool:
         """Setup bot"""
@@ -90,31 +113,92 @@ class PRSocialBotHybrid:
             logger.error(f"Setup error: {e}")
             return False
     
-    async def login_pr_social(self, email: str, password: str) -> bool:
+    async def login_pr_social(self, email: str = None, password: str = None) -> bool:
         """Login to PR.Social with FAST auto-login (bypass captcha delay)"""
         try:
+            # Try load from config.json if not provided
+            if not email or not password:
+                creds = self.load_credentials()
+                if creds:
+                    email = creds.get('username') or creds.get('email')
+                    password = creds.get('password')
+                    logger.info("✅ Loaded credentials from config.json")
+                else:
+                    logger.error("No credentials provided and config.json not found!")
+                    return False
+            
             logger.info("Navigating to PR.Social login...")
             await self.page.goto("https://pr.social/login", timeout=30000)
+            await asyncio.sleep(1)
             
             logger.info("⚡ FAST LOGIN - Racing against captcha (5 second window)...")
             
             # SPEED IS CRITICAL - Must complete within 5 seconds before captcha loads
             
-            # Fill email (immediately, no wait)
-            email_input = await self.page.query_selector("input[type='email'], input[name='email']")
-            if email_input:
-                await email_input.fill(email)
-                logger.info("✅ Email filled")
-            else:
+            # Fill email/username field (multiple selectors untuk handle berbagai label)
+            email_selectors = [
+                "input[type='email']",
+                "input[name='email']",
+                "input[name='username']",
+                "input[placeholder*='Email']",
+                "input[placeholder*='email']",
+                "input[placeholder*='nama']",
+                "input[id*='email']",
+                "input[id*='username']"
+            ]
+            
+            email_filled = False
+            for selector in email_selectors:
+                try:
+                    email_input = await self.page.query_selector(selector)
+                    if email_input:
+                        await email_input.fill(email)
+                        logger.info("✅ Email filled")
+                        email_filled = True
+                        break
+                except:
+                    continue
+            
+            if not email_filled:
+                # Fallback: find by label text
+                try:
+                    # Cari input yang dekat dengan label "Email atau nama di situs" atau "Masuk"
+                    all_inputs = await self.page.query_selector_all("input[type='text'], input:not([type])")
+                    if all_inputs and len(all_inputs) > 0:
+                        await all_inputs[0].fill(email)
+                        logger.info("✅ Email filled (fallback: first text input)")
+                        email_filled = True
+                except:
+                    pass
+            
+            if not email_filled:
                 logger.error("Email input not found!")
                 return False
             
-            # Fill password (immediately)
-            password_input = await self.page.query_selector("input[type='password'], input[name='password']")
-            if password_input:
-                await password_input.fill(password)
-                logger.info("✅ Password filled")
-            else:
+            # Fill password field
+            password_selectors = [
+                "input[type='password']",
+                "input[name='password']",
+                "input[placeholder*='password']",
+                "input[placeholder*='Password']",
+                "input[placeholder*='kata sandi']",
+                "input[placeholder*='Kata sandi']",
+                "input[id*='password']"
+            ]
+            
+            password_filled = False
+            for selector in password_selectors:
+                try:
+                    password_input = await self.page.query_selector(selector)
+                    if password_input:
+                        await password_input.fill(password)
+                        logger.info("✅ Password filled")
+                        password_filled = True
+                        break
+                except:
+                    continue
+            
+            if not password_filled:
                 logger.error("Password input not found!")
                 return False
             
@@ -123,7 +207,10 @@ class PRSocialBotHybrid:
                 "button[type='submit']",
                 "button:has-text('Masuk')",
                 "button:has-text('Login')",
-                "input[type='submit']"
+                "button:has-text('Sign in')",
+                "button:has-text('Log in')",
+                "input[type='submit']",
+                "button[type='button']:has-text('Masuk')"
             ]
             
             login_clicked = False
@@ -137,6 +224,15 @@ class PRSocialBotHybrid:
                         break
                 except:
                     continue
+            
+            if not login_clicked:
+                # Fallback: press Enter on password field
+                try:
+                    await self.page.keyboard.press("Enter")
+                    logger.info("✅ Pressed Enter to submit - racing captcha...")
+                    login_clicked = True
+                except:
+                    pass
             
             if not login_clicked:
                 logger.error("Login button not found!")
@@ -466,14 +562,24 @@ async def main():
             print("❌ Setup failed")
             return
         
-        # Get PR.Social credentials
-        print("\n📧 PR.Social Login Credentials:")
-        email = input("Email: ").strip()
-        password = input("Password: ").strip()
+        # Try load from config.json first
+        creds = bot.load_credentials()
         
-        if not email or not password:
-            print("❌ Email and password required!")
-            return
+        if creds:
+            email = creds.get('username') or creds.get('email')
+            password = creds.get('password')
+            print(f"\n✅ Loaded credentials from config.json")
+            print(f"   Email: {email[:3]}***{email[-10:] if len(email) > 13 else ''}")
+        else:
+            # Manual input if config.json not found
+            print("\n⚠️  config.json not found")
+            print("📧 PR.Social Login Credentials:")
+            email = input("Email: ").strip()
+            password = input("Password: ").strip()
+            
+            if not email or not password:
+                print("❌ Email and password required!")
+                return
         
         print("\n⚡ Starting FAST auto-login (racing against captcha)...\n")
         

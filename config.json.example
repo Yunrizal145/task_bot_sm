@@ -1,0 +1,10 @@
+{
+  "pr_social": {
+    "username": "your-email@example.com",
+    "password": "your-password-here"
+  },
+  "instagram": {
+    "username": "your-instagram-username",
+    "password": "your-instagram-password"
+  }
+}
