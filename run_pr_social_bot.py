@@ -5,6 +5,7 @@ Interactive menu untuk PR.Social task-driven automation
 import asyncio
 import sys
 from pr_social_task_bot import PRSocialTaskBot
+from utils.chrome_detector import get_enhanced_chrome_instances, format_chrome_instance_display
 
 class PRSocialBotMenu:
     """Interactive menu untuk PR.Social bot"""
@@ -46,32 +47,74 @@ class PRSocialBotMenu:
                 print("❌ Invalid choice. Please enter 0-4.\n")
     
     def select_browser_mode(self) -> dict:
-        """Select browser connection mode"""
+        """Select browser connection mode - detect running Chrome instances"""
         print("\n╔════════════════════════════════════════════╗")
         print("║          BROWSER CONNECTION MODE           ║")
         print("╚════════════════════════════════════════════╝\n")
-        print("  1. Connect to Chrome - Port 9222 (default)")
-        print("  2. Connect to Chrome - Port 9223 (testing account)")
-        print("  3. Custom port (manual entry)")
-        print("  4. Launch new Chromium (fresh session)\n")
+        
+        # Detect running Chrome instances
+        print("[*] Scanning for Chrome instances with remote debugging enabled...\n")
+        active_instances = get_enhanced_chrome_instances()
+        
+        options = {}
+        option_num = 1
+        
+        # Add detected Chrome instances
+        if active_instances:
+            print("╔════════════════════════════════════════════╗")
+            print("║        ACTIVE CHROME INSTANCES             ║")
+            print("╚════════════════════════════════════════════╝\n")
+            
+            for instance in active_instances:
+                display_text = format_chrome_instance_display(instance)
+                print(f"  {option_num}. {display_text}")
+                options[str(option_num)] = {
+                    'mode': 'existing',
+                    'port': instance['port'],
+                    'profile': instance.get('profile_directory', 'Unknown')
+                }
+                option_num += 1
+            
+            print()
+        else:
+            print("  ⚠ No active Chrome instances detected\n")
+            print("  To use Chrome remote debugging, launch with:")
+            print("  chrome.exe --remote-debugging-port=9223 --user-data-dir=C:\\chrome-debug\n")
+        
+        # Add fallback options
+        print("╔════════════════════════════════════════════╗")
+        print("║            FALLBACK OPTIONS                ║")
+        print("╚════════════════════════════════════════════╝\n")
+        
+        print(f"  {option_num}. Launch new Chromium (fresh session)")
+        options[str(option_num)] = {'mode': 'new', 'port': None}
+        option_num += 1
+        
+        print(f"  {option_num}. Manual port entry (advanced)\n")
+        options[str(option_num)] = {'mode': 'manual', 'port': None}
+        
+        print(f"  0. Cancel\n")
         
         while True:
-            choice = input("Enter mode (1-4): ").strip()
+            choice = input("Enter choice: ").strip()
             
-            if choice == '1':
-                return {'mode': 'existing', 'port': 9222}
-            elif choice == '2':
-                return {'mode': 'existing', 'port': 9223}
-            elif choice == '3':
+            if choice == '0':
+                print("\n[INFO] Cancelled\n")
+                sys.exit(0)
+            elif choice == str(option_num):
+                # Manual port entry
                 try:
-                    port = int(input("Enter custom port: ").strip())
-                    return {'mode': 'existing', 'port': port}
+                    port = int(input("Enter Chrome remote debugging port (e.g., 9223): ").strip())
+                    if 1024 <= port <= 65535:
+                        return {'mode': 'existing', 'port': port}
+                    else:
+                        print("❌ Invalid port number (must be 1024-65535)\n")
                 except ValueError:
                     print("❌ Invalid port number\n")
-            elif choice == '4':
-                return {'mode': 'new', 'port': None}
+            elif choice in options:
+                return options[choice]
             else:
-                print("❌ Invalid choice. Please enter 1-4.\n")
+                print("❌ Invalid choice.\n")
     
     def confirm_start(self, platform: str, browser_config: dict) -> bool:
         """Confirm before starting"""
