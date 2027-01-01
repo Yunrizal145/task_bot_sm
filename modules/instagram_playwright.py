@@ -12,7 +12,8 @@ from datetime import datetime
 class InstagramPlaywright:
     """Instagram automation dengan Playwright"""
     
-    def __init__(self, username: str, password: str, headless: bool = False, timeout_ms: int = 30000):
+    def __init__(self, username: str, password: str, headless: bool = False, timeout_ms: int = 30000, 
+                 use_cdp: bool = False, cdp_url: str = "http://localhost:9223"):
         self.username = username
         self.password = password
         self.headless = headless  # False = show browser, True = headless
@@ -22,11 +23,48 @@ class InstagramPlaywright:
         self.session_file = "instagram_session.json"
         self.base_url = "https://www.instagram.com"
         
+        # CDP Configuration
+        self.use_cdp = use_cdp  # True = connect to existing Chrome via CDP
+        self.cdp_url = cdp_url  # CDP endpoint (e.g., http://localhost:9223)
+        self.should_close_browser = True  # False if using CDP (don't close user's Chrome)
+        
     async def launch_browser(self):
-        """Launch Chromium browser"""
-        print(f"[INFO] Launching Chromium... (headless={self.headless})")
+        """Launch Chromium browser or connect via CDP"""
         
         self.playwright = await async_playwright().start()
+        
+        # Try CDP connection first if enabled
+        if self.use_cdp:
+            print(f"[INFO] Attempting to connect via CDP: {self.cdp_url}")
+            try:
+                self.browser = await self.playwright.chromium.connect_over_cdp(self.cdp_url)
+                print(f"[OK] Connected to Chrome via CDP")
+                
+                # Use existing context (with cookies from Chrome profile)
+                if len(self.browser.contexts) > 0:
+                    self.context = self.browser.contexts[0]
+                    print(f"[OK] Using existing context (with cookies from Chrome profile)")
+                else:
+                    print(f"[WARN] No existing context, creating new one (no cookies)")
+                    self.context = await self.browser.new_context(
+                        user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                        viewport={"width": 1280, "height": 720}
+                    )
+                
+                self.page = await self.context.new_page()
+                self.page.set_default_timeout(self.timeout_ms)
+                
+                # Don't close browser when using CDP (it's user's Chrome)
+                self.should_close_browser = False
+                print(f"[OK] CDP mode active - browser will not be closed on exit")
+                return self.browser
+                
+            except Exception as e:
+                print(f"[WARN] CDP connection failed: {e}")
+                print(f"[INFO] Falling back to launching new browser...")
+        
+        # Launch new browser (fallback or default)
+        print(f"[INFO] Launching Chromium... (headless={self.headless})")
         self.browser = await self.playwright.chromium.launch(
             headless=self.headless,
             args=[
@@ -44,6 +82,8 @@ class InstagramPlaywright:
         self.page = await self.context.new_page()
         self.page.set_default_timeout(self.timeout_ms)
         
+        # We launched it, so we should close it
+        self.should_close_browser = True
         print(f"[OK] Browser launched")
         return self.browser
     
@@ -165,12 +205,16 @@ class InstagramPlaywright:
             return False
     
     async def close(self):
-        """Close browser"""
+        """Close browser and context"""
         if self.browser:
             await self.context.close()
-            await self.browser.close()
+            # Only close browser if we launched it (not CDP)
+            if self.should_close_browser:
+                await self.browser.close()
+                print(f"[OK] Browser closed")
+            else:
+                print(f"[OK] Context closed (browser not closed - CDP mode)")
             await self.playwright.stop()
-            print(f"[OK] Browser closed")
 
 
 async def test_instagram_automation():
@@ -204,7 +248,9 @@ async def test_instagram_automation():
         username=ig_username,
         password=ig_password,
         headless=False,  # Show browser
-        timeout_ms=30000  # 30 second timeout
+        timeout_ms=30000,  # 30 second timeout
+        use_cdp=os.environ.get("IG_USE_CDP", "0") == "1",  # Set env var IG_USE_CDP=1 to use CDP
+        cdp_url=os.environ.get("IG_CDP_URL", "http://localhost:9223")
     )
     
     try:
