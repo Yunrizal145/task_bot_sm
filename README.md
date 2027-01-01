@@ -6,13 +6,15 @@
 
 ## 🚀 Fitur
 
-- **Interactive CLI Dashboard** dengan Rich & Prompt Toolkit
-- **Multi-Platform Support**: Instagram, TikTok, GitHub, Twitter/X
-- **Account Manager**: Kelola beberapa akun sekaligus
-- **Task Overview**: Monitor dan eksekusi tugas otomatis
-- **Wallet Management**: Tracking saldo & riwayat
-- **License System**: Validasi berbasis Machine ID
-- **Cross-Platform**: Windows, Linux, macOS
+- ✅ **PR.Social Dashboard Automation** — Full integration dengan Playwright + pywinauto
+- ✅ **Instagram Automation (3 Task Types)**:
+  - Follow users (bypass CDP detection)
+  - Like posts (bypass CDP detection)
+  - Comment on posts with screenshots (bypass CDP detection)
+- ✅ **Standalone Bot** — Interactive CLI untuk Instagram automation
+- ✅ **Session Logging & Metrics** — Track success rate, task breakdown, duration
+- ✅ **Cross-Platform**: Windows (primary), Linux/macOS support
+- ✅ **Rate Limiting** — Built-in delays to avoid Instagram blocks
 
 ## 📦 Instalasi
 
@@ -49,33 +51,44 @@ pip install -r requirements.txt
 
 ## 🎮 Cara Menggunakan
 
-### Jalankan Bot
+### Option 1: PR.Social Dashboard Bot (Fully Automated)
 
 ```bash
-python main.py
+python run_pr_social_bot.py
 ```
 
-### License Activation
+**Features:**
+- Auto-claim microtasks dari PR.Social dashboard
+- Support 3 Instagram task types: Follow, Like, Comment
+- Automatic verification setelah task complete
+- Session summary dengan metrics lengkap
 
-Saat pertama kali dijalankan, masukkan license key:
+### Option 2: Standalone Instagram Bot (Interactive)
 
-- **Demo Mode**: Ketik `demo`
-- **Licensed**: Masukkan key format `PRSOCIAL-XXXXX`
+```bash
+python run_instagram_pywinauto.py
+```
 
-### Perintah CLI
+**Features:**
+- Interactive menu untuk pilih action (Follow, Like, Comment, DM)
+- Built-in rate limiting
+- No dashboard dependency
+- Manual input URLs/usernames
 
-| Perintah           | Fungsi                         |
-| ------------------ | ------------------------------ |
-| `help`             | Menampilkan daftar perintah    |
-| `info`             | Informasi akun aktif           |
-| `tugas`            | Ringkasan dan manajemen tugas  |
-| `wallet`           | Status saldo dan wallet        |
-| `license`          | Lihat status lisensi perangkat |
-| `ig [action]`      | Jalankan modul Instagram       |
-| `tiktok [action]`  | Jalankan modul TikTok          |
-| `github [action]`  | Jalankan modul GitHub          |
-| `twitter [action]` | Jalankan modul Twitter/X       |
-| `exit`             | Keluar dari aplikasi           |
+---
+
+## 📚 Documentation
+
+- **Integration Status**: [INTEGRATION_STATUS.md](INTEGRATION_STATUS.md) — Implementation details
+- **Quick Start Guide**: [QUICK_START.md](QUICK_START.md) — Setup dan usage
+- **Setup Guide**: [PYWINAUTO_SETUP.md](PYWINAUTO_SETUP.md) — pywinauto configuration
+- **Integration Guide**: [INTEGRATION_GUIDE.md](INTEGRATION_GUIDE.md) — Code examples
+
+---
+
+## ✅ Status
+
+**Production Ready** — All 3 Instagram task types fully integrated with pywinauto (bypass CDP detection)
 
 ## 🛠️ Struktur Project
 
