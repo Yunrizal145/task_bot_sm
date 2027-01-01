@@ -605,28 +605,75 @@ class PRSocialTaskBot:
         try:
             self.logger.info("[LIKE] Executing LIKE action...")
             
-            # Look for direct link (Instagram URL)
-            self.logger.info("Looking for direct link (Instagram URL)...")
-            
-            # Find all links and filter for instagram.com
+            # Extract Instagram post URL dari dashboard
+            self.logger.info("Looking for Instagram post URL...")
             all_links = await self.page.query_selector_all("a")
-            instagram_link = None
+            instagram_url = None
             
             for link in all_links:
                 href = await link.get_attribute('href')
-                if href and 'instagram.com' in href:
-                    instagram_link = link
-                    self.logger.info(f"Found Instagram link: {href}")
+                if href and 'instagram.com' in href and '/p/' in href:  # Post URL
+                    instagram_url = href
+                    self.logger.info(f"Found Instagram post URL: {instagram_url}")
                     break
             
-            if not instagram_link:
-                self.logger.error("Could not find Instagram link!")
+            if not instagram_url:
+                self.logger.error("Could not find Instagram post URL!")
                 return False
             
-            # Click direct link
+            # Check automation backend
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("🔧 Using pywinauto backend (bypass detection)")
+                return await self._perform_like_pywinauto(instagram_url)
+            else:
+                self.logger.info("🔧 Using Playwright backend")
+                return await self._perform_like_playwright(instagram_url)
+                
+        except Exception as e:
+            self.logger.error(f"Like action error: {e}")
+            return False
+    
+    async def _perform_like_pywinauto(self, post_url: str) -> bool:
+        """Perform like action using pywinauto"""
+        try:
+            ig = self._get_pywinauto_instance()
+            if not ig:
+                self.logger.error("pywinauto not available, falling back to Playwright")
+                return await self._perform_like_playwright(post_url)
+            
+            # Navigate to post
+            self.logger.info(f"Navigating to: {post_url}")
+            ig.navigate_to_url(post_url, wait_load=3)
+            
+            # Like post via pywinauto
+            self.logger.info("Liking post...")
+            success = ig.like_post(post_url)
+            
+            if success:
+                self.logger.info("✅ Successfully liked post")
+                return True
+            else:
+                self.logger.warning("⚠️ Like button not found or already liked")
+                return False
+            
+        except Exception as e:
+            self.logger.error(f"pywinauto like error: {e}")
+            return False
+    
+    async def _perform_like_playwright(self, post_url: str) -> bool:
+        """Perform like action using Playwright (original method)"""
+        try:
+            self.logger.info("[LIKE] Using Playwright backend...")
+            
+            # Navigate to post URL directly
             async with self.context.expect_page() as new_page_info:
-                await instagram_link.click()
-                self.logger.info("Clicked Instagram direct link...")
+                # Click the Instagram link that was already found
+                all_links = await self.page.query_selector_all("a")
+                for link in all_links:
+                    href = await link.get_attribute('href')
+                    if href and post_url in href:
+                        await link.click()
+                        break
             
             instagram_page = await new_page_info.value
             await instagram_page.bring_to_front()
@@ -634,7 +681,6 @@ class PRSocialTaskBot:
             
             # Find and click like button
             try:
-                # Try multiple selectors for like button
                 like_selectors = [
                     "span:has(svg[aria-label='Like'])",
                     "span:has(svg[aria-label='Suka'])",
@@ -665,7 +711,7 @@ class PRSocialTaskBot:
             return True
                 
         except Exception as e:
-            self.logger.error(f"Like action error: {e}")
+            self.logger.error(f"Playwright like error: {e}")
             return False
     
     async def perform_comment_action(self) -> bool:
