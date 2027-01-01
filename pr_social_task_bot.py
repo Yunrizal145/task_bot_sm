@@ -148,6 +148,17 @@ class PRSocialTaskBot:
         try:
             self.playwright = await async_playwright().start()
             
+            # Special handling untuk pywinauto mode - skip CDP connection
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("🔧 pywinauto mode detected - bypassing CDP connection")
+                self.logger.info("Bot will use Windows UI Automation to control Chrome directly")
+                self.logger.info("[OK] pywinauto backend ready (no CDP port needed)")
+                
+                # For pywinauto, we don't need Playwright to connect to browser
+                # pywinauto will control Chrome window directly via Windows API
+                # We just need Playwright initialized for potential dashboard operations
+                return True
+            
             if self.browser_mode == 'existing':
                 self.logger.info(f"Connecting to existing Chrome at localhost:{self.browser_port}...")
                 
@@ -200,6 +211,16 @@ class PRSocialTaskBot:
     async def check_already_logged_in(self) -> bool:
         """Check if already logged in to PR.Social dashboard"""
         try:
+            # For pywinauto mode, skip dashboard check (assume manual navigation)
+            if self.automation_backend == 'pywinauto':
+                self.logger.info("\n🔧 pywinauto mode: Skipping dashboard login check")
+                self.logger.info("Please manually:")
+                self.logger.info("  1. Open Chrome and login to Instagram")
+                self.logger.info("  2. Open PR.Social dashboard in another tab")
+                self.logger.info("  3. Navigate to task page")
+                self.logger.info("\nBot will use pywinauto to control Instagram actions directly")
+                return True  # Assume user has done manual setup
+            
             self.logger.info("\nChecking if already logged in to PR.Social...")
             
             # Get current URL
